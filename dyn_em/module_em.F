@@ -349,6 +349,9 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    LOGICAL                                       :: ieva
    ! EarthSciML: column-dynamics dump (rk_step 1 of a dumped time step)
    LOGICAL :: esm_dyn
+   LOGICAL :: esm_adv
+   INTEGER :: esm_itf, esm_ktf
+   REAL, ALLOCATABLE :: esm_tt0(:,:)
    INTEGER :: esm_i, esm_j, esm_kc, esm_kn
    REAL, DIMENSION( kms:kme ) :: esm_ru0, esm_rv0, esm_rw0, esm_t0
    
@@ -627,6 +630,35 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                its, ite, jts, jte, kts, kte  )
    ELSE
 
+! EarthSciML instrumentation: 'adv_theta' dumps advect_scalar's inputs and the
+! theta flux-divergence tendency it adds (t_tend after - before) on the j = jts
+! slab of the tile, for the ESD grids/wrf_arw_c advection rules.
+     esm_adv = esm_dump_want('adv_theta')
+     IF ( esm_adv ) THEN
+       esm_itf = MIN(ite,ide-1); esm_ktf = MIN(kte,kde-1)
+       ALLOCATE( esm_tt0(its:esm_itf, kts:esm_ktf) )
+       esm_tt0 = t_tend(its:esm_itf, kts:esm_ktf, jts)
+       CALL esm_dump_open('adv_theta')
+       CALL esm_dump_var('rk_step', rk_step); CALL esm_dump_var('dt', dt)
+       CALL esm_dump_var('its', its); CALL esm_dump_var('itf', esm_itf); CALL esm_dump_var('jts', jts)
+       CALL esm_dump_var('ids', ids); CALL esm_dump_var('ide', ide); CALL esm_dump_var('kde', kde)
+       CALL esm_dump_var('h_sca_adv_order', config_flags%h_sca_adv_order)
+       CALL esm_dump_var('v_sca_adv_order', config_flags%v_sca_adv_order)
+       CALL esm_dump_var('periodic_x', config_flags%periodic_x)
+       CALL esm_dump_var('t', t(its:esm_itf, kts:esm_ktf, jts))
+       CALL esm_dump_var('t_halo', t(its-3:esm_itf+3, kts:esm_ktf, jts))
+       CALL esm_dump_var('ru', ru(its:esm_itf+1, kts:esm_ktf, jts))
+       CALL esm_dump_var('rv', rv(its:esm_itf, kts:esm_ktf, jts:jts+1))
+       CALL esm_dump_var('wwE', wwE(its:esm_itf, kts:kde, jts))
+       CALL esm_dump_var('mut', mut(its:esm_itf, jts))
+       CALL esm_dump_var('c1h', c1h(kts:esm_ktf)); CALL esm_dump_var('c2h', c2h(kts:esm_ktf))
+       CALL esm_dump_var('rdnw', rdnw(kts:esm_ktf))
+       CALL esm_dump_var('fnm', fnm(kts:kde)); CALL esm_dump_var('fnp', fnp(kts:kde))
+       CALL esm_dump_var('rdx', rdx); CALL esm_dump_var('rdy', rdy)
+       CALL esm_dump_var('msftx', msftx(its:esm_itf, jts)); CALL esm_dump_var('msfty', msfty(its:esm_itf, jts))
+       CALL esm_dump_var('t_tend_in', esm_tt0)
+     ENDIF
+
      CALL advect_scalar ( t, t, t_tend, ru, rv, wwE,    &
                           c1h, c2h,                     &
                           mut, time_step, config_flags, &
@@ -636,6 +668,13 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                           ids, ide, jds, jde, kds, kde, &
                           ims, ime, jms, jme, kms, kme, &
                           its, ite, jts, jte, kts, kte )
+
+     IF ( esm_adv ) THEN
+       CALL esm_dump_var('t_tend_out', t_tend(its:esm_itf, kts:esm_ktf, jts))
+       CALL esm_dump_var('adv_tend', t_tend(its:esm_itf, kts:esm_ktf, jts) - esm_tt0)
+       CALL esm_dump_close()
+       DEALLOCATE( esm_tt0 )
+     ENDIF
 
    ENDIF
 
