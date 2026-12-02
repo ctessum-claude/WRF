@@ -184,6 +184,7 @@ SUBROUTINE solve_em ( grid , config_flags  &
    LOGICAL :: esm_sa_mp
    INTEGER :: esm_i1, esm_i2, esm_k1, esm_k2, esm_j
    LOGICAL :: esm_prp
+   LOGICAL :: esm_ssp, esm_ss, esm_ssf
    INTEGER :: esm_pj1, esm_pj2
    REAL , ALLOCATABLE , DIMENSION(:)  :: max_vert_cfl_tmp, max_horiz_cfl_tmp
    LOGICAL :: leapfrog
@@ -1149,6 +1150,106 @@ BENCH_START(small_step_prep_tim)
      ENDDO
      !$OMP END PARALLEL DO
 BENCH_END(small_step_prep_tim)
+     ! EarthSciML: the acoustic step's stage-start inputs (one dump per RK stage).
+     esm_ssp = esm_dump_want('ss_prep') .AND. grid%num_tiles == 1
+     IF ( esm_ssp ) THEN
+       CALL esm_dump_open('ss_prep')
+       CALL esm_dump_var('c2a', c2a(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('alt', grid%alt(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('alb', grid%alb(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('pb', grid%pb(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('php', grid%php(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('phb', grid%phb(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('cqu', cqu(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('cqv', cqv(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('cqw', cqw(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('a', a(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('alpha', alpha(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('gamma', gamma(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('mut', grid%mut(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('muu', grid%muu(ids:ide, jds:jde-1))
+       CALL esm_dump_var('muv', grid%muv(ids:ide-1, jds:jde))
+       CALL esm_dump_var('muus', grid%muus(ids:ide, jds:jde-1))
+       CALL esm_dump_var('muvs', grid%muvs(ids:ide-1, jds:jde))
+       CALL esm_dump_var('mub', grid%mub(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('ww1', ww1(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('u_save', grid%u_save(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('v_save', grid%v_save(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('w_save', w_save(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('t_save', grid%t_save(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('ph_save', ph_save(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('mu_save', mu_save(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('u_1', grid%u_1(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('v_1', grid%v_1(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('w_1', grid%w_1(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('t_1', grid%t_1(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('ph_1', grid%ph_1(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('mu_1', grid%mu_1(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('ru_tend', grid%ru_tend(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('rv_tend', grid%rv_tend(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('rw_tend', rw_tend(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('t_tend', t_tend(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('ph_tend', ph_tend(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('mu_tend', mu_tend(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('ht', grid%ht(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('msfux', grid%msfux(ids:ide, jds:jde-1))
+       CALL esm_dump_var('msfuy', grid%msfuy(ids:ide, jds:jde-1))
+       CALL esm_dump_var('msfvx', grid%msfvx(ids:ide-1, jds:jde))
+       CALL esm_dump_var('msfvx_inv', grid%msfvx_inv(ids:ide-1, jds:jde))
+       CALL esm_dump_var('msfvy', grid%msfvy(ids:ide-1, jds:jde))
+       CALL esm_dump_var('msftx', grid%msftx(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('msfty', grid%msfty(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('c1h', grid%c1h(kds:kde-1))
+       CALL esm_dump_var('c2h', grid%c2h(kds:kde-1))
+       CALL esm_dump_var('c3h', grid%c3h(kds:kde-1))
+       CALL esm_dump_var('c4h', grid%c4h(kds:kde-1))
+       CALL esm_dump_var('c1f', grid%c1f(kds:kde))
+       CALL esm_dump_var('c2f', grid%c2f(kds:kde))
+       CALL esm_dump_var('c3f', grid%c3f(kds:kde))
+       CALL esm_dump_var('c4f', grid%c4f(kds:kde))
+       CALL esm_dump_var('rdnw', grid%rdnw(kds:kde-1))
+       CALL esm_dump_var('dnw', grid%dnw(kds:kde-1))
+       CALL esm_dump_var('znu', grid%znu(kds:kde-1))
+       CALL esm_dump_var('rdn', grid%rdn(kds:kde))
+       CALL esm_dump_var('fnm', grid%fnm(kds:kde))
+       CALL esm_dump_var('fnp', grid%fnp(kds:kde))
+       CALL esm_dump_var('rdx', grid%rdx)
+       CALL esm_dump_var('rdy', grid%rdy)
+       CALL esm_dump_var('cf1', grid%cf1)
+       CALL esm_dump_var('cf2', grid%cf2)
+       CALL esm_dump_var('cf3', grid%cf3)
+       CALL esm_dump_var('t0', t0)
+       CALL esm_dump_var('g', g)
+       CALL esm_dump_var('epssm', grid%epssm)
+       CALL esm_dump_var('smdiv', grid%smdiv)
+       CALL esm_dump_var('emdiv', grid%emdiv)
+       CALL esm_dump_var('top_lid', config_flags%top_lid)
+       CALL esm_dump_var('non_hydrostatic', config_flags%non_hydrostatic)
+       CALL esm_dump_var('rk_step', rk_step)
+       CALL esm_dump_var('dt_rk', dt_rk)
+       CALL esm_dump_var('dts_rk', dts_rk)
+       CALL esm_dump_var('number_of_small_timesteps', number_of_small_timesteps)
+       CALL esm_dump_var('time_step_sound', config_flags%time_step_sound)
+       CALL esm_dump_var('dt', grid%dt)
+       CALL esm_dump_var('u', grid%u_2(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('v', grid%v_2(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('w', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('t', grid%t_2(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('ph', grid%ph_2(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('mu', grid%mu_2(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('muts', grid%muts(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('mudf', grid%mudf(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('ww', grid%ww(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('p', grid%p(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('al', grid%al(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('t_2save', t_2save(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('muave', muave(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('ru_m', grid%ru_m(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('rv_m', grid%rv_m(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('ww_m', grid%ww_m(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('pm1', pm1(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_close()
+     ENDIF
 
 #ifdef DM_PARALLEL
 !-----------------------------------------------------------------------
@@ -1275,6 +1376,30 @@ BENCH_START(set_phys_bc2_tim)
      !$OMP END PARALLEL DO
 BENCH_END(set_phys_bc2_tim)
      small_steps : DO iteration = 1 , number_of_small_timesteps
+       ! EarthSciML: one dump per acoustic substep.
+       esm_ss = esm_dump_want('small_step') .AND. grid%num_tiles == 1
+       IF ( esm_ss ) THEN
+       CALL esm_dump_open('small_step')
+       CALL esm_dump_var('iteration', iteration); CALL esm_dump_var('rk_step', rk_step)
+       CALL esm_dump_var('dts_rk', dts_rk); CALL esm_dump_var('number_of_small_timesteps', number_of_small_timesteps)
+       CALL esm_dump_var('in_u', grid%u_2(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('in_v', grid%v_2(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('in_w', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('in_t', grid%t_2(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('in_ph', grid%ph_2(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('in_mu', grid%mu_2(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('in_muts', grid%muts(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('in_mudf', grid%mudf(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('in_ww', grid%ww(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('in_p', grid%p(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('in_al', grid%al(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('in_t_2save', t_2save(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('in_muave', muave(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('in_ru_m', grid%ru_m(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('in_rv_m', grid%rv_m(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('in_ww_m', grid%ww_m(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('in_pm1', pm1(ids:ide-1, kds:kde-1, jds:jde-1))
+       ENDIF
 
        ! Boundary condition time (or communication time).  
 #ifdef DM_PARALLEL
@@ -1306,6 +1431,10 @@ BENCH_START(advance_uv_tim)
                            grid%j_start(ij), grid%j_end(ij),                      &
                            k_start    , k_end                                     )
 BENCH_END(advance_uv_tim)
+         IF ( esm_ss ) THEN
+           CALL esm_dump_var('uv_u', grid%u_2(ids:ide, kds:kde-1, jds:jde-1))
+           CALL esm_dump_var('uv_v', grid%v_2(ids:ide-1, kds:kde-1, jds:jde))
+         ENDIF
 
        END DO
        !$OMP END PARALLEL DO
@@ -1419,6 +1548,15 @@ BENCH_START(advance_mu_t_tim)
                           grid%j_start(ij), grid%j_end(ij),  &
                           k_start    , k_end                )
 BENCH_END(advance_mu_t_tim)
+         IF ( esm_ss ) THEN
+           CALL esm_dump_var('mut_mu', grid%mu_2(ids:ide-1, jds:jde-1))
+           CALL esm_dump_var('mut_muts', grid%muts(ids:ide-1, jds:jde-1))
+           CALL esm_dump_var('mut_mudf', grid%mudf(ids:ide-1, jds:jde-1))
+           CALL esm_dump_var('mut_muave', muave(ids:ide-1, jds:jde-1))
+           CALL esm_dump_var('mut_ww', grid%ww(ids:ide-1, kds:kde, jds:jde-1))
+           CALL esm_dump_var('mut_t', grid%t_2(ids:ide-1, kds:kde-1, jds:jde-1))
+           CALL esm_dump_var('mut_t_2save', t_2save(ids:ide-1, kds:kde-1, jds:jde-1))
+         ENDIF
        ENDDO
        !$OMP END PARALLEL DO
 
@@ -1528,6 +1666,10 @@ BENCH_START(advance_w_tim)
                            k_start    , k_end                          )
          ENDIF
 BENCH_END(advance_w_tim)
+         IF ( esm_ss ) THEN
+           CALL esm_dump_var('w_w', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+           CALL esm_dump_var('w_ph', grid%ph_2(ids:ide-1, kds:kde, jds:jde-1))
+         ENDIF
 
        ENDDO
        !$OMP END PARALLEL DO
@@ -1589,6 +1731,11 @@ BENCH_START(sumflux_tim)
                         grid%j_start(ij), grid%j_end(ij),     &
                         k_start    , k_end                   )
 BENCH_END(sumflux_tim)
+         IF ( esm_ss ) THEN
+           CALL esm_dump_var('sumflux_ru_m', grid%ru_m(ids:ide, kds:kde-1, jds:jde-1))
+           CALL esm_dump_var('sumflux_rv_m', grid%rv_m(ids:ide-1, kds:kde-1, jds:jde))
+           CALL esm_dump_var('sumflux_ww_m', grid%ww_m(ids:ide-1, kds:kde, jds:jde-1))
+         ENDIF
 
          IF( config_flags%specified .or. config_flags%nested ) THEN
 
@@ -1645,6 +1792,11 @@ BENCH_START(cald_p_rho_tim)
                           grid%j_start(ij), grid%j_end(ij), &
                           k_start    , k_end               )
 BENCH_END(cald_p_rho_tim)
+         IF ( esm_ss ) THEN
+           CALL esm_dump_var('prho_p', grid%p(ids:ide-1, kds:kde-1, jds:jde-1))
+           CALL esm_dump_var('prho_al', grid%al(ids:ide-1, kds:kde-1, jds:jde-1))
+           CALL esm_dump_var('prho_pm1', pm1(ids:ide-1, kds:kde-1, jds:jde-1))
+         ENDIF
 
        ENDDO
        !$OMP END PARALLEL DO
@@ -1727,6 +1879,26 @@ BENCH_START(phys_bc_tim)
        !$OMP END PARALLEL DO
 BENCH_END(phys_bc_tim)
 
+       IF ( esm_ss ) THEN
+       CALL esm_dump_var('out_u', grid%u_2(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('out_v', grid%v_2(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('out_w', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('out_t', grid%t_2(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('out_ph', grid%ph_2(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('out_mu', grid%mu_2(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('out_muts', grid%muts(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('out_mudf', grid%mudf(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('out_ww', grid%ww(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('out_p', grid%p(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('out_al', grid%al(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('out_t_2save', t_2save(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('out_muave', muave(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('out_ru_m', grid%ru_m(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('out_rv_m', grid%rv_m(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('out_ww_m', grid%ww_m(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('out_pm1', pm1(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_close()
+       ENDIF
      END DO small_steps
 
      !$OMP PARALLEL DO   &
@@ -1811,6 +1983,26 @@ BENCH_START(small_step_finish_tim)
        END IF
 
 BENCH_END(small_step_finish_tim)
+     ! EarthSciML: the RK stage's end state, back in full perturbation form.
+     esm_ssf = esm_dump_want('ss_finish') .AND. grid%num_tiles == 1
+     IF ( esm_ssf ) THEN
+       CALL esm_dump_open('ss_finish')
+       CALL esm_dump_var('rk_step', rk_step)
+       CALL esm_dump_var('u', grid%u_2(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('v', grid%v_2(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('w', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('t', grid%t_2(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('ph', grid%ph_2(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('mu', grid%mu_2(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('muts', grid%muts(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('mut', grid%mut(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('ww', grid%ww(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('ru_m', grid%ru_m(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('rv_m', grid%rv_m(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('ww_m', grid%ww_m(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('h_diabatic', grid%h_diabatic(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_close()
+     ENDIF
 
      END DO
      !$OMP END PARALLEL DO
