@@ -115,6 +115,7 @@ SUBROUTINE rk_step_prep  ( config_flags, rk_step,           &
    REAL , DIMENSION( kms:kme ) ,    INTENT(IN   ) :: c1h, c2h, c1f, c2f
 
    integer :: k
+   LOGICAL :: esm_ww
 
 
 !<DESCRIPTION>
@@ -168,6 +169,28 @@ SUBROUTINE rk_step_prep  ( config_flags, rk_step,           &
                      ids, ide, jds, jde, kds, kde,    &
                      ims, ime, jms, jme, kms, kme,    &
                      its, ite, jts, jte, kts, kte    )
+
+! EarthSciML instrumentation: 'ww_cp' dumps calc_ww_cp's inputs and the diagnosed vertical mass
+! flux ww over the whole domain (single tile only), for the ESD grids/wrf_arw_c divergence rules.
+   esm_ww = esm_dump_want('ww_cp')
+   IF ( esm_ww .AND. .NOT. (its == ids .AND. ite == ide .AND. jts == jds .AND. jte == jde) ) THEN
+     CALL wrf_message('esm_dump ww_cp: needs a single tile; skipped')
+     esm_ww = .false.
+   ENDIF
+   IF ( esm_ww ) THEN
+     CALL esm_dump_open('ww_cp')
+     CALL esm_dump_var('rk_step', rk_step)
+     CALL esm_dump_var('u', u(ids:ide, kds:kde-1, jds:jde-1)); CALL esm_dump_var('v', v(ids:ide-1, kds:kde-1, jds:jde))
+     CALL esm_dump_var('ru', ru(ids:ide, kds:kde-1, jds:jde-1)); CALL esm_dump_var('rv', rv(ids:ide-1, kds:kde-1, jds:jde))
+     CALL esm_dump_var('mu', mu(ids:ide-1, jds:jde-1)); CALL esm_dump_var('mub', mub(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('muu', muu(ids:ide, jds:jde-1)); CALL esm_dump_var('muv', muv(ids:ide-1, jds:jde))
+     CALL esm_dump_var('ww', ww(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('dnw', dnw(kds:kde-1)); CALL esm_dump_var('c1h', c1h(kds:kde-1)); CALL esm_dump_var('c2h', c2h(kds:kde-1))
+     CALL esm_dump_var('rdx', rdx); CALL esm_dump_var('rdy', rdy)
+     CALL esm_dump_var('msftx', msftx(ids:ide-1, jds:jde-1)); CALL esm_dump_var('msfty', msfty(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('msfuy', msfuy(ids:ide, jds:jde-1)); CALL esm_dump_var('msfvx_inv', msfvx_inv(ids:ide-1, jds:jde))
+     CALL esm_dump_close()
+   ENDIF
 
    CALL calc_cq ( moist, cqu, cqv, cqw, n_moist, &
                   ids, ide, jds, jde, kds, kde,  &
@@ -352,6 +375,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    LOGICAL :: esm_adv
    INTEGER :: esm_itf, esm_ktf
    REAL, ALLOCATABLE :: esm_tt0(:,:)
+   LOGICAL :: esm_d3
+   REAL, ALLOCATABLE :: esm_d3u(:,:,:), esm_d3v(:,:,:), esm_d3w(:,:,:), esm_d3t(:,:,:)
    INTEGER :: esm_i, esm_j, esm_kc, esm_kn
    REAL, DIMENSION( kms:kme ) :: esm_ru0, esm_rv0, esm_rw0, esm_t0
    
@@ -494,6 +519,52 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    ENDIF
 
+! EarthSciML instrumentation: 'dyn3d' dumps, over the whole domain (single tile only), the
+! state that the large-step advection and the horizontal pressure gradient read, and the
+! tendency each adds (after - before): adv_u, adv_v, adv_w (advect_u/_v/_w), adv_t (advect_scalar
+! for theta) and pg_u, pg_v (horizontal_pressure_gradient). For the ESD grids/wrf_arw_c rules.
+! Do not request together with 'adv_theta'.
+   esm_d3 = esm_dump_want('dyn3d')
+   IF ( esm_d3 .AND. .NOT. (its == ids .AND. ite == ide .AND. jts == jds .AND. jte == jde) ) THEN
+     CALL wrf_message('esm_dump dyn3d: needs a single tile; skipped')
+     esm_d3 = .false.
+   ENDIF
+   IF ( esm_d3 ) THEN
+     ALLOCATE( esm_d3u(ids:ide, kds:kde-1, jds:jde-1), esm_d3v(ids:ide-1, kds:kde-1, jds:jde), &
+               esm_d3w(ids:ide-1, kds:kde, jds:jde-1), esm_d3t(ids:ide-1, kds:kde-1, jds:jde-1) )
+     esm_d3u = ru_tend(ids:ide, kds:kde-1, jds:jde-1)
+     esm_d3v = rv_tend(ids:ide-1, kds:kde-1, jds:jde)
+     esm_d3w = rw_tend(ids:ide-1, kds:kde, jds:jde-1)
+     esm_d3t = t_tend(ids:ide-1, kds:kde-1, jds:jde-1)
+     CALL esm_dump_open('dyn3d')
+     CALL esm_dump_var('rk_step', rk_step); CALL esm_dump_var('dt', dt)
+     CALL esm_dump_var('ids', ids); CALL esm_dump_var('ide', ide); CALL esm_dump_var('jds', jds)
+     CALL esm_dump_var('jde', jde); CALL esm_dump_var('kde', kde)
+     CALL esm_dump_var('h_mom_adv_order', config_flags%h_mom_adv_order)
+     CALL esm_dump_var('v_mom_adv_order', config_flags%v_mom_adv_order)
+     CALL esm_dump_var('h_sca_adv_order', config_flags%h_sca_adv_order)
+     CALL esm_dump_var('v_sca_adv_order', config_flags%v_sca_adv_order)
+     CALL esm_dump_var('periodic_x', config_flags%periodic_x); CALL esm_dump_var('periodic_y', config_flags%periodic_y)
+     CALL esm_dump_var('open_xs', config_flags%open_xs); CALL esm_dump_var('open_xe', config_flags%open_xe)
+     CALL esm_dump_var('open_ys', config_flags%open_ys); CALL esm_dump_var('open_ye', config_flags%open_ye)
+     CALL esm_dump_var('non_hydrostatic', non_hydrostatic); CALL esm_dump_var('top_lid', top_lid)
+     CALL esm_dump_var('u', u(ids:ide, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('v', v(ids:ide-1, kds:kde-1, jds:jde))
+     CALL esm_dump_var('w', w(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('t', t(ids:ide-1, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('ru', ru(ids:ide, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('rv', rv(ids:ide-1, kds:kde-1, jds:jde))
+     CALL esm_dump_var('wwE', wwE(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('mut', mut(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('c1h', c1h(kds:kde-1)); CALL esm_dump_var('c2h', c2h(kds:kde-1))
+     CALL esm_dump_var('rdnw', rdnw(kds:kde-1)); CALL esm_dump_var('rdn', rdn(kds:kde))
+     CALL esm_dump_var('fnm', fnm(kds:kde)); CALL esm_dump_var('fnp', fnp(kds:kde))
+     CALL esm_dump_var('rdx', rdx); CALL esm_dump_var('rdy', rdy)
+     CALL esm_dump_var('msftx', msftx(ids:ide-1, jds:jde-1)); CALL esm_dump_var('msfty', msfty(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('msfux', msfux(ids:ide, jds:jde-1)); CALL esm_dump_var('msfuy', msfuy(ids:ide, jds:jde-1))
+     CALL esm_dump_var('msfvx', msfvx(ids:ide-1, jds:jde)); CALL esm_dump_var('msfvy', msfvy(ids:ide-1, jds:jde))
+   ENDIF
+
 ! Okay do normal advection now....using the wwE array
 
    IF( (rk_step == rk_order) .and. ( adv_opt == WENO_MOM ) ) THEN
@@ -607,6 +678,12 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    ENDIF  ! non-hydrostatic
 
+   IF ( esm_d3 ) THEN
+     CALL esm_dump_var('adv_u', ru_tend(ids:ide, kds:kde-1, jds:jde-1) - esm_d3u)
+     CALL esm_dump_var('adv_v', rv_tend(ids:ide-1, kds:kde-1, jds:jde) - esm_d3v)
+     CALL esm_dump_var('adv_w', rw_tend(ids:ide-1, kds:kde, jds:jde-1) - esm_d3w)
+   ENDIF
+
 !  theta flux divergence
 
 ! 11/2016 ERM: Use WENO for theta flux on 3rd RK step if using WENO_SCALAR or WENOPD_SCALAR
@@ -677,6 +754,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
      ENDIF
 
    ENDIF
+
+   IF ( esm_d3 ) CALL esm_dump_var('adv_t', t_tend(ids:ide-1, kds:kde-1, jds:jde-1) - esm_d3t)
 
    IF( ieva ) THEN
       
@@ -758,6 +837,19 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
      
    ENDIF  ! IEVA
 
+   IF ( esm_d3 ) THEN
+     esm_d3u = ru_tend(ids:ide, kds:kde-1, jds:jde-1)
+     esm_d3v = rv_tend(ids:ide-1, kds:kde-1, jds:jde)
+     CALL esm_dump_var('ph', ph(ids:ide-1, kds:kde, jds:jde-1)); CALL esm_dump_var('php', php(ids:ide-1, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('alt', alt(ids:ide-1, kds:kde-1, jds:jde-1)); CALL esm_dump_var('al', al(ids:ide-1, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('p', p(ids:ide-1, kds:kde-1, jds:jde-1)); CALL esm_dump_var('pb', pb(ids:ide-1, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('cqu', cqu(ids:ide, kds:kde-1, jds:jde-1)); CALL esm_dump_var('cqv', cqv(ids:ide-1, kds:kde-1, jds:jde))
+     CALL esm_dump_var('muu', muu(ids:ide, jds:jde-1)); CALL esm_dump_var('muv', muv(ids:ide-1, jds:jde))
+     CALL esm_dump_var('mu', mu(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('cf1', cf1); CALL esm_dump_var('cf2', cf2); CALL esm_dump_var('cf3', cf3)
+     CALL esm_dump_var('cfn', cfn); CALL esm_dump_var('cfn1', cfn1)
+   ENDIF
+
    CALL horizontal_pressure_gradient( ru_tend,rv_tend,                 &
                                        ph,alt,p,pb,al,php,cqu,cqv,     &
                                        muu,muv,mu,c1h,c2h,fnm,fnp,rdnw,&
@@ -769,6 +861,13 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                        ids, ide, jds, jde, kds, kde,   &
                                        ims, ime, jms, jme, kms, kme,   &
                                        its, ite, jts, jte, kts, kte   )
+
+   IF ( esm_d3 ) THEN
+     CALL esm_dump_var('pg_u', ru_tend(ids:ide, kds:kde-1, jds:jde-1) - esm_d3u)
+     CALL esm_dump_var('pg_v', rv_tend(ids:ide-1, kds:kde-1, jds:jde) - esm_d3v)
+     CALL esm_dump_close()
+     DEALLOCATE( esm_d3u, esm_d3v, esm_d3w, esm_d3t )
+   ENDIF
 
    ! EarthSciML: column dynamics -- state entering the large-step w, Coriolis, curvature and damping tendencies
    esm_dyn = .false.
