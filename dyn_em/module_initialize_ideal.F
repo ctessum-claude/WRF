@@ -130,6 +130,9 @@ CONTAINS
    REAL    :: Nsq, z, z1, z2
    INTEGER :: iter_loop
    INTEGER :: xs , xe , ys , ye
+   CHARACTER(LEN=16) :: esm_rot_env
+   INTEGER :: esm_rot_st
+   REAL :: esm_lx, esm_ly, esm_tp, esm_xc, esm_xu, esm_yc, esm_yv
    REAL :: mtn_ht
    REAL :: randx       ! for LES
    INTEGER :: ks, ke, id
@@ -340,6 +343,36 @@ CONTAINS
 
       END DO
    END DO
+
+!  EarthSciML instrumentation (ctessum-claude/WRF earthsciml-instrumented): with
+!  ESM_IDEAL_ROT set in the environment, give the idealized case smooth, periodic,
+!  non-uniform map factors and a rotating frame (f, e, sina, cosa) so the Coriolis
+!  and curvature terms of rk_tendency, which vanish identically on the standard
+!  idealized setup, can be taped. Each field is evaluated at its own staggered
+!  position; conformal (x and y factors equal).
+    CALL GET_ENVIRONMENT_VARIABLE('ESM_IDEAL_ROT', esm_rot_env, STATUS=esm_rot_st)
+    IF ( esm_rot_st == 0 ) THEN
+      esm_lx = config_flags%dx*float(ide-ids)
+      esm_ly = config_flags%dy*float(jde-jds)
+      esm_tp = 2.*3.14159265358979323846
+      DO j = jts, jte
+        DO i = its, ite
+          esm_xc = config_flags%dx*(float(i-ids)+0.5); esm_xu = config_flags%dx*float(i-ids)
+          esm_yc = config_flags%dy*(float(j-jds)+0.5); esm_yv = config_flags%dy*float(j-jds)
+          grid%msftx(i,j) = 1. + 0.03*sin(esm_tp*esm_xc/esm_lx)*cos(esm_tp*esm_yc/esm_ly) + 0.02*cos(esm_tp*esm_yc/esm_ly)
+          grid%msfux(i,j) = 1. + 0.03*sin(esm_tp*esm_xu/esm_lx)*cos(esm_tp*esm_yc/esm_ly) + 0.02*cos(esm_tp*esm_yc/esm_ly)
+          grid%msfvx(i,j) = 1. + 0.03*sin(esm_tp*esm_xc/esm_lx)*cos(esm_tp*esm_yv/esm_ly) + 0.02*cos(esm_tp*esm_yv/esm_ly)
+          grid%msfty(i,j) = grid%msftx(i,j); grid%msft(i,j) = grid%msftx(i,j)
+          grid%msfuy(i,j) = grid%msfux(i,j); grid%msfu(i,j) = grid%msfux(i,j)
+          grid%msfvy(i,j) = grid%msfvx(i,j); grid%msfv(i,j) = grid%msfvx(i,j)
+          grid%msfvx_inv(i,j) = 1./grid%msfvx(i,j)
+          grid%f(i,j)    = 1.e-4*(1. + 0.1*sin(esm_tp*esm_yc/esm_ly) + 0.05*cos(esm_tp*esm_xc/esm_lx))
+          grid%e(i,j)    = 1.2e-4*(1. + 0.1*cos(esm_tp*esm_xc/esm_lx) - 0.05*sin(esm_tp*esm_yc/esm_ly))
+          grid%sina(i,j) = 0.2*sin(esm_tp*esm_xc/esm_lx) + 0.1*cos(esm_tp*esm_yc/esm_ly)
+          grid%cosa(i,j) = sqrt(1. - grid%sina(i,j)**2)
+        END DO
+      END DO
+    END IF
 
    CASE(b_wave)
 
