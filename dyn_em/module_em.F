@@ -522,7 +522,9 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 ! EarthSciML instrumentation: 'dyn3d' dumps, over the whole domain (single tile only), the
 ! state that the large-step advection and the horizontal pressure gradient read, and the
 ! tendency each adds (after - before): adv_u, adv_v, adv_w (advect_u/_v/_w), adv_t (advect_scalar
-! for theta) and pg_u, pg_v (horizontal_pressure_gradient). For the ESD grids/wrf_arw_c rules.
+! for theta), rhs_ph (rhs_ph's ph_tend), pg_u, pg_v (horizontal_pressure_gradient), pgb_w
+! (pg_buoy_w), cor_u/v/w (coriolis) and curv_u/v/w (curvature). For the ESD grids/wrf_arw_c rules
+! and the EqWeFiC 3-D dynamics components.
 ! Do not request together with 'adv_theta'.
    esm_d3 = esm_dump_want('dyn3d')
    IF ( esm_d3 .AND. .NOT. (its == ids .AND. ite == ide .AND. jts == jds .AND. jte == jde) ) THEN
@@ -788,6 +790,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    END IF
 
+   IF ( esm_d3 ) esm_d3w = ph_tend(ids:ide-1, kds:kde, jds:jde-1)
    CALL rhs_ph( ph_tend, u, v, wwE, ph, ph, phb, w, &
                 mut, muu, muv,                     &
                 c1f, c2f,                          &
@@ -838,6 +841,11 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    ENDIF  ! IEVA
 
    IF ( esm_d3 ) THEN
+     CALL esm_dump_var('rhs_ph', ph_tend(ids:ide-1, kds:kde, jds:jde-1) - esm_d3w)
+     CALL esm_dump_var('phb', phb(ids:ide-1, kds:kde, jds:jde-1)); CALL esm_dump_var('c1f', c1f(kds:kde)); CALL esm_dump_var('c2f', c2f(kds:kde))
+     CALL esm_dump_var('msfvx_inv', msfvx_inv(ids:ide-1, jds:jde))
+     CALL esm_dump_var('cqw', cqw(ids:ide-1, kds:kde, jds:jde-1)); CALL esm_dump_var('mub', mub(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('rdnw_', rdnw(kds:kde-1)); CALL esm_dump_var('g', g)
      esm_d3u = ru_tend(ids:ide, kds:kde-1, jds:jde-1)
      esm_d3v = rv_tend(ids:ide-1, kds:kde-1, jds:jde)
      CALL esm_dump_var('ph', ph(ids:ide-1, kds:kde, jds:jde-1)); CALL esm_dump_var('php', php(ids:ide-1, kds:kde-1, jds:jde-1))
@@ -865,8 +873,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    IF ( esm_d3 ) THEN
      CALL esm_dump_var('pg_u', ru_tend(ids:ide, kds:kde-1, jds:jde-1) - esm_d3u)
      CALL esm_dump_var('pg_v', rv_tend(ids:ide-1, kds:kde-1, jds:jde) - esm_d3v)
-     CALL esm_dump_close()
-     DEALLOCATE( esm_d3u, esm_d3v, esm_d3w, esm_d3t )
+     esm_d3w = rw_tend(ids:ide-1, kds:kde, jds:jde-1)
    ENDIF
 
    ! EarthSciML: column dynamics -- state entering the large-step w, Coriolis, curvature and damping tendencies
@@ -911,6 +918,10 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                         its, ite, jts, jte, kts, kte   )
    ENDIF
    IF ( esm_dyn ) CALL esm_dump_var('drw_pg_buoy', rw_tend(esm_i,1:esm_kn,esm_j)-esm_rw0(1:esm_kn))
+   IF ( esm_d3 ) THEN
+     CALL esm_dump_var('pgb_w', rw_tend(ids:ide-1, kds:kde, jds:jde-1) - esm_d3w)
+     esm_d3u = ru_tend(ids:ide, kds:kde-1, jds:jde-1); esm_d3v = rv_tend(ids:ide-1, kds:kde-1, jds:jde)
+   ENDIF
    IF ( esm_dyn ) esm_rw0 = rw_tend(esm_i,:,esm_j)
 
    CALL w_damp   ( rw_tend, max_vert_cfl,             &
@@ -922,6 +933,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                     ims, ime, jms, jme, kms, kme,     &
                     its, ite, jts, jte, kts, kte     )
    IF ( esm_dyn ) CALL esm_dump_var('drw_w_damp', rw_tend(esm_i,1:esm_kn,esm_j)-esm_rw0(1:esm_kn))
+   IF ( esm_d3 ) esm_d3w = rw_tend(ids:ide-1, kds:kde, jds:jde-1)
    IF ( esm_dyn ) THEN
      esm_ru0 = ru_tend(esm_i,:,esm_j); esm_rv0 = rv_tend(esm_i,:,esm_j); esm_rw0 = rw_tend(esm_i,:,esm_j)
    END IF
@@ -957,6 +969,16 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
      CALL esm_dump_var('drw_coriolis', rw_tend(esm_i,1:esm_kn,esm_j)-esm_rw0(1:esm_kn))
      esm_ru0 = ru_tend(esm_i,:,esm_j); esm_rv0 = rv_tend(esm_i,:,esm_j); esm_rw0 = rw_tend(esm_i,:,esm_j)
    END IF
+   IF ( esm_d3 ) THEN
+     CALL esm_dump_var('cor_u', ru_tend(ids:ide, kds:kde-1, jds:jde-1) - esm_d3u)
+     CALL esm_dump_var('cor_v', rv_tend(ids:ide-1, kds:kde-1, jds:jde) - esm_d3v)
+     CALL esm_dump_var('cor_w', rw_tend(ids:ide-1, kds:kde, jds:jde-1) - esm_d3w)
+     CALL esm_dump_var('f', f(ids:ide-1, jds:jde-1)); CALL esm_dump_var('e', e(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('sina', sina(ids:ide-1, jds:jde-1)); CALL esm_dump_var('cosa', cosa(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('rw', rw(ids:ide-1, kds:kde, jds:jde-1))
+     esm_d3u = ru_tend(ids:ide, kds:kde-1, jds:jde-1); esm_d3v = rv_tend(ids:ide-1, kds:kde-1, jds:jde)
+     esm_d3w = rw_tend(ids:ide-1, kds:kde, jds:jde-1)
+   ENDIF
 
    CALL curvature ( ru, rv, rw, u, v, w,            &
                      ru_tend,  rv_tend,  rw_tend,    &
@@ -972,6 +994,13 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
      CALL esm_dump_var('drv_curvature', rv_tend(esm_i,1:esm_kc,esm_j)-esm_rv0(1:esm_kc))
      CALL esm_dump_var('drw_curvature', rw_tend(esm_i,1:esm_kn,esm_j)-esm_rw0(1:esm_kn))
    END IF
+   IF ( esm_d3 ) THEN
+     CALL esm_dump_var('curv_u', ru_tend(ids:ide, kds:kde-1, jds:jde-1) - esm_d3u)
+     CALL esm_dump_var('curv_v', rv_tend(ids:ide-1, kds:kde-1, jds:jde) - esm_d3v)
+     CALL esm_dump_var('curv_w', rw_tend(ids:ide-1, kds:kde, jds:jde-1) - esm_d3w)
+     CALL esm_dump_close()
+     DEALLOCATE( esm_d3u, esm_d3v, esm_d3w, esm_d3t )
+   ENDIF
 
 ! Damping option added for Held-Suarez test (also uses lw option HELDSUAREZ)
 

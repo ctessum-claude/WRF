@@ -183,6 +183,8 @@ SUBROUTINE solve_em ( grid , config_flags  &
    ! EarthSciML subassembly instrumentation (microphysics step)
    LOGICAL :: esm_sa_mp
    INTEGER :: esm_i1, esm_i2, esm_k1, esm_k2, esm_j
+   LOGICAL :: esm_prp
+   INTEGER :: esm_pj1, esm_pj2
    REAL , ALLOCATABLE , DIMENSION(:)  :: max_vert_cfl_tmp, max_horiz_cfl_tmp
    LOGICAL :: leapfrog
    INTEGER :: l,kte,kk
@@ -3122,6 +3124,31 @@ BENCH_END(tracer_adv_tim)
 
 BENCH_START(calc_p_rho_tim)
 
+       esm_prp = esm_dump_want('p_rho_phi')
+       IF ( esm_prp .AND. grid%num_tiles /= 1 ) THEN
+         CALL wrf_message('esm_dump p_rho_phi: needs a single tile; skipped'); esm_prp = .false.
+       ENDIF
+       IF ( esm_prp ) THEN
+         esm_i1 = grid%i_start(ij); esm_i2 = MIN(grid%i_end(ij), ide-1)
+         esm_pj1 = grid%j_start(ij); esm_pj2 = MIN(grid%j_end(ij), jde-1)
+         CALL esm_dump_open('p_rho_phi')
+         CALL esm_dump_var('its', esm_i1); CALL esm_dump_var('itf', esm_i2)
+         CALL esm_dump_var('jts', esm_pj1); CALL esm_dump_var('jtf', esm_pj2)
+         CALL esm_dump_var('hypsometric_opt', config_flags%hypsometric_opt)
+         CALL esm_dump_var('use_theta_m', config_flags%use_theta_m); CALL esm_dump_var('num_3d_m', num_3d_m)
+         CALL esm_dump_var('non_hydrostatic', config_flags%non_hydrostatic)
+         CALL esm_dump_var('alb', grid%alb(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('mu', grid%mu_2(ids:ide-1, jds:jde-1)); CALL esm_dump_var('muts', grid%muts(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('c1h', grid%c1h(kds:kde-1)); CALL esm_dump_var('c2h', grid%c2h(kds:kde-1))
+         CALL esm_dump_var('c3h', grid%c3h(kds:kde-1)); CALL esm_dump_var('c4h', grid%c4h(kds:kde-1))
+         CALL esm_dump_var('c3f', grid%c3f(kds:kde)); CALL esm_dump_var('c4f', grid%c4f(kds:kde))
+         CALL esm_dump_var('ph', grid%ph_2(ids:ide-1, kds:kde, jds:jde-1)); CALL esm_dump_var('phb', grid%phb(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('pb', grid%pb(ids:ide-1, kds:kde-1, jds:jde-1)); CALL esm_dump_var('t', grid%t_2(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('qv', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QV))
+         CALL esm_dump_var('p0', p0); CALL esm_dump_var('t0', t0); CALL esm_dump_var('p_top', grid%p_top)
+         CALL esm_dump_var('rdnw', grid%rdnw(kds:kde-1)); CALL esm_dump_var('dnw', grid%dnw(kds:kde-1))
+         CALL esm_dump_var('r_d', r_d); CALL esm_dump_var('cpovcv', cpovcv); CALL esm_dump_var('rvovrd', rvovrd)
+       ENDIF
        CALL calc_p_rho_phi( moist, num_3d_m, config_flags%hypsometric_opt,                    &
                             grid%al, grid%alb, grid%mu_2, grid%muts,                          &
                             grid%c1h, grid%c2h, grid%c3h, grid%c4h, grid%c3f, grid%c4f,       &
@@ -3133,6 +3160,11 @@ BENCH_START(calc_p_rho_tim)
                             grid%i_start(ij), grid%i_end(ij),                                 &
                             grid%j_start(ij), grid%j_end(ij),                                 &
                             k_start    , k_end                                                )
+       IF ( esm_prp ) THEN
+         CALL esm_dump_var('al', grid%al(esm_i1:esm_i2, kds:kde-1, esm_pj1:esm_pj2))
+         CALL esm_dump_var('p', grid%p(esm_i1:esm_i2, kds:kde-1, esm_pj1:esm_pj2))
+         CALL esm_dump_close()
+       ENDIF
 
 BENCH_END(calc_p_rho_tim)
 
