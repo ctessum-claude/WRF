@@ -376,6 +376,8 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    INTEGER :: esm_itf, esm_ktf
    REAL, ALLOCATABLE :: esm_tt0(:,:)
    LOGICAL :: esm_d3
+   LOGICAL :: esm_tf
+   REAL, ALLOCATABLE :: esm_tfu(:,:,:), esm_tfv(:,:,:), esm_tfw(:,:,:), esm_tft(:,:,:)
    REAL, ALLOCATABLE :: esm_d3u(:,:,:), esm_d3v(:,:,:), esm_d3w(:,:,:), esm_d3t(:,:,:)
    INTEGER :: esm_i, esm_j, esm_kc, esm_kn
    REAL, DIMENSION( kms:kme ) :: esm_ru0, esm_rv0, esm_rw0, esm_t0
@@ -1020,6 +1022,66 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 !**************************************************************
 
   forward_step: IF( rk_step == 1 ) THEN
+   esm_tf = esm_dump_want('tendf3d')
+   IF ( esm_tf .AND. .NOT. (its == ids .AND. ite == ide .AND. jts == jds .AND. jte == jde) ) THEN
+     CALL wrf_message('esm_dump tendf3d: needs a single tile; skipped')
+     esm_tf = .false.
+   END IF
+   IF ( esm_tf ) THEN
+     CALL esm_dump_open('tendf3d')
+     CALL esm_dump_var('rk_step', rk_step)
+     CALL esm_dump_var('dt', dt)
+     CALL esm_dump_var('diff_opt', config_flags%diff_opt)
+     CALL esm_dump_var('km_opt', config_flags%km_opt)
+     CALL esm_dump_var('damp_opt', damp_opt)
+     CALL esm_dump_var('dampcoef', dampcoef)
+     CALL esm_dump_var('zdamp', zdamp)
+     CALL esm_dump_var('khdif', khdif)
+     CALL esm_dump_var('kvdif', kvdif)
+     CALL esm_dump_var('periodic_x', config_flags%periodic_x)
+     CALL esm_dump_var('periodic_y', config_flags%periodic_y)
+     CALL esm_dump_var('open_xs', config_flags%open_xs)
+     CALL esm_dump_var('open_xe', config_flags%open_xe)
+     CALL esm_dump_var('open_ys', config_flags%open_ys)
+     CALL esm_dump_var('open_ye', config_flags%open_ye)
+     CALL esm_dump_var('bl_pbl_physics', config_flags%bl_pbl_physics)
+     CALL esm_dump_var('g', g)
+     CALL esm_dump_var('u', u(ids:ide, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('v', v(ids:ide-1, kds:kde-1, jds:jde))
+     CALL esm_dump_var('w', w(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('t', t(ids:ide-1, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('t_init', t_init(ids:ide-1, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('ph', ph(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('phb', phb(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('alt', alt(ids:ide-1, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('mut', mut(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('muu', muu(ids:ide, jds:jde-1))
+     CALL esm_dump_var('muv', muv(ids:ide-1, jds:jde))
+     CALL esm_dump_var('xkmhd', xkmhd(ids:ide-1, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('xkhh', xkhh(ids:ide-1, kds:kde-1, jds:jde-1))
+     CALL esm_dump_var('u_base', u_base(kds:kde-1))
+     CALL esm_dump_var('v_base', v_base(kds:kde-1))
+     CALL esm_dump_var('t_base', t_base(kds:kde-1))
+     CALL esm_dump_var('z_base', z_base(kds:kde-1))
+     CALL esm_dump_var('c1h', c1h(kds:kde-1))
+     CALL esm_dump_var('c2h', c2h(kds:kde-1))
+     CALL esm_dump_var('c1f', c1f(kds:kde))
+     CALL esm_dump_var('c2f', c2f(kds:kde))
+     CALL esm_dump_var('rdn', rdn(kds:kde))
+     CALL esm_dump_var('rdnw', rdnw(kds:kde-1))
+     CALL esm_dump_var('rdx', rdx)
+     CALL esm_dump_var('rdy', rdy)
+     CALL esm_dump_var('msftx', msftx(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('msfty', msfty(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('msfux', msfux(ids:ide, jds:jde-1))
+     CALL esm_dump_var('msfuy', msfuy(ids:ide, jds:jde-1))
+     CALL esm_dump_var('msfvx', msfvx(ids:ide-1, jds:jde))
+     CALL esm_dump_var('msfvy', msfvy(ids:ide-1, jds:jde))
+     CALL esm_dump_var('msfvx_inv', msfvx_inv(ids:ide-1, jds:jde))
+     ALLOCATE( esm_tfu(ids:ide, kds:kde-1, jds:jde-1), esm_tfv(ids:ide-1, kds:kde-1, jds:jde), esm_tfw(ids:ide-1, kds:kde, jds:jde-1), esm_tft(ids:ide-1, kds:kde-1, jds:jde-1) )
+     esm_tfu = ru_tendf(ids:ide, kds:kde-1, jds:jde-1); esm_tfv = rv_tendf(ids:ide-1, kds:kde-1, jds:jde)
+     esm_tfw = rw_tendf(ids:ide-1, kds:kde, jds:jde-1); esm_tft = t_tendf(ids:ide-1, kds:kde-1, jds:jde-1)
+   END IF
 
     diff_opt1 : IF (config_flags%diff_opt .eq. 1) THEN
    
@@ -1061,6 +1123,14 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                                          ims, ime, jms, jme, kms, kme,    &
                                          its, ite, jts, jte, kts, kte    )
 
+        IF ( esm_tf ) THEN
+     CALL esm_dump_var('hdiff_u', ru_tendf(ids:ide, kds:kde-1, jds:jde-1) - esm_tfu)
+     CALL esm_dump_var('hdiff_v', rv_tendf(ids:ide-1, kds:kde-1, jds:jde) - esm_tfv)
+     CALL esm_dump_var('hdiff_w', rw_tendf(ids:ide-1, kds:kde, jds:jde-1) - esm_tfw)
+     CALL esm_dump_var('hdiff_t', t_tendf(ids:ide-1, kds:kde-1, jds:jde-1) - esm_tft)
+     esm_tfu = ru_tendf(ids:ide, kds:kde-1, jds:jde-1); esm_tfv = rv_tendf(ids:ide-1, kds:kde-1, jds:jde)
+     esm_tfw = rw_tendf(ids:ide-1, kds:kde, jds:jde-1); esm_tft = t_tendf(ids:ide-1, kds:kde-1, jds:jde-1)
+        END IF
         pbl_test : IF (config_flags%bl_pbl_physics .eq. 0) THEN
 
           CALL vertical_diffusion_u ( u, ru_tendf, config_flags,      &
@@ -1097,6 +1167,14 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
 
    !  Theta tendency computations.
 
+        IF ( esm_tf ) THEN
+     CALL esm_dump_var('vdiff_u', ru_tendf(ids:ide, kds:kde-1, jds:jde-1) - esm_tfu)
+     CALL esm_dump_var('vdiff_v', rv_tendf(ids:ide-1, kds:kde-1, jds:jde) - esm_tfv)
+     CALL esm_dump_var('vdiff_w', rw_tendf(ids:ide-1, kds:kde, jds:jde-1) - esm_tfw)
+     CALL esm_dump_var('vdiff_t', t_tendf(ids:ide-1, kds:kde-1, jds:jde-1) - esm_tft)
+     esm_tfu = ru_tendf(ids:ide, kds:kde-1, jds:jde-1); esm_tfv = rv_tendf(ids:ide-1, kds:kde-1, jds:jde)
+     esm_tfw = rw_tendf(ids:ide-1, kds:kde, jds:jde-1); esm_tft = t_tendf(ids:ide-1, kds:kde-1, jds:jde-1)
+        END IF
     END IF diff_opt1
 
     IF ( diff_6th_opt .NE. 0 ) THEN
@@ -1174,6 +1252,14 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
       CALL esm_dump_var('dt_rayleigh', t_tendf(esm_i,1:esm_kc,esm_j)-esm_t0(1:esm_kc))
     END IF
 
+    IF ( esm_tf ) THEN
+     CALL esm_dump_var('ray_u', ru_tendf(ids:ide, kds:kde-1, jds:jde-1) - esm_tfu)
+     CALL esm_dump_var('ray_v', rv_tendf(ids:ide-1, kds:kde-1, jds:jde) - esm_tfv)
+     CALL esm_dump_var('ray_w', rw_tendf(ids:ide-1, kds:kde, jds:jde-1) - esm_tfw)
+     CALL esm_dump_var('ray_t', t_tendf(ids:ide-1, kds:kde-1, jds:jde-1) - esm_tft)
+     esm_tfu = ru_tendf(ids:ide, kds:kde-1, jds:jde-1); esm_tfv = rv_tendf(ids:ide-1, kds:kde-1, jds:jde)
+     esm_tfw = rw_tendf(ids:ide-1, kds:kde, jds:jde-1); esm_tft = t_tendf(ids:ide-1, kds:kde-1, jds:jde-1)
+    END IF
     IF( rad_nudge .eq. 1 )                                     &
        CALL theta_relaxation( t_tendf, t, t_init,              &
                               mut, c1h, c2h, ph, phb,          &
@@ -1182,6 +1268,10 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                               ims, ime, jms, jme, kms, kme,    &
                               its, ite, jts, jte, kts, kte   )
 
+    IF ( esm_tf ) THEN
+      CALL esm_dump_close()
+      DEALLOCATE( esm_tfu, esm_tfv, esm_tfw, esm_tft )
+    END IF
   END IF forward_step
 
    IF ( esm_dyn ) CALL esm_dump_close()
