@@ -1710,6 +1710,24 @@ CONTAINS
 
   END SELECT ideal_surfacet
 
+!  EarthSciML instrumentation: the hill2d_x / quarter_ss / squall / grav2d_x cases never call process_soil_ideal,
+!  so with the slab scheme (sf_surface_physics = 1) ZS, DZS and TSLB stay 0 and SLAB1D's soil sub-step count
+!  1+IFIX(SOILFAC*4*DIFSL/DZS(1)*DELTSM/DZS(1)) divides by DZS(1) = 0: the soil never steps and TSK never moves.
+!  Initialize the slab soil from TSK and TMN (now set above) as the convrad and seabreeze2d_x cases do.
+  IF ( model_config_rec%sf_surface_physics(grid%id) .EQ. SLABSCHEME .AND. &
+       ( model_config_rec%ideal_case .EQ. quarter_ss .OR. model_config_rec%ideal_case .EQ. hill2d_x .OR. &
+         model_config_rec%ideal_case .EQ. squall2d_x .OR. model_config_rec%ideal_case .EQ. squall2d_y .OR. &
+         model_config_rec%ideal_case .EQ. grav2d_x ) ) THEN
+      CALL process_soil_ideal(grid%xland,grid%xice,grid%vegfra,grid%snow,grid%canwat, &
+                     grid%ivgtyp,grid%isltyp,grid%tslb,grid%smois, &
+                     grid%tsk,grid%tmn,grid%zs,grid%dzs,model_config_rec%num_soil_layers, &
+                     model_config_rec%sf_surface_physics(grid%id), &
+                                   ids,ide, jds,jde, kds,kde,&
+                                   ims,ime, jms,jme, kms,kme,&
+                                   its,ite, jts,jte, kts,kte )
+      CALL wrf_message('EarthSciML: slab soil initialized (process_soil_ideal) for an ideal case that skips it')
+  END IF
+
 
   trajectories: SELECT CASE ( model_config_rec%ideal_case )
   CASE (quarter_ss)
