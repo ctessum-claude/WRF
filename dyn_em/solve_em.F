@@ -186,6 +186,7 @@ SUBROUTINE solve_em ( grid , config_flags  &
    LOGICAL :: esm_prp
    LOGICAL :: esm_ssp, esm_ss, esm_ssf
    LOGICAL :: esm_mu
+   LOGICAL :: esm_mp3, esm_mp3o
    CHARACTER(len=8) :: esm_qn
    INTEGER :: esm_pj1, esm_pj2
    REAL , ALLOCATABLE , DIMENSION(:)  :: max_vert_cfl_tmp, max_horiz_cfl_tmp
@@ -4121,6 +4122,37 @@ BENCH_START(moist_physics_prep_tim)
 BENCH_END(moist_physics_prep_tim)
      END DO scalar_tile_loop_1a
      !$OMP END PARALLEL DO
+     ! EarthSciML: mp3d, the whole-domain microphysics step of a big step: the dynamics state
+     ! and moist_physics_prep_em outputs before microphysics_driver, the driver outputs, and
+     ! the moist_physics_finish_em result (theta_m perturbation t_2 and h_diabatic). Two files per step,
+     ! 'mp3d' (before the driver) and 'mp3d_out' (after it), since the driver opens its own dumps.
+     esm_mp3 = esm_dump_want('mp3d') .AND. grid%num_tiles == 1
+     IF ( esm_mp3 ) THEN
+       CALL esm_dump_open('mp3d')
+       CALL esm_dump_var('itimestep', grid%itimestep); CALL esm_dump_var('dt', dtm)
+       CALL esm_dump_var('mp_physics', config_flags%mp_physics); CALL esm_dump_var('use_theta_m', config_flags%use_theta_m)
+       CALL esm_dump_var('t0', t0); CALL esm_dump_var('p0', p0); CALL esm_dump_var('mp_tend_lim', config_flags%mp_tend_lim)
+       CALL esm_dump_var('t_2', grid%t_2(ids:ide-1, kds:kde-1, jds:jde-1)); CALL esm_dump_var('t_1', grid%t_1(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('p', grid%p(ids:ide-1, kds:kde-1, jds:jde-1)); CALL esm_dump_var('pb', grid%pb(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('al', grid%al(ids:ide-1, kds:kde-1, jds:jde-1)); CALL esm_dump_var('alb', grid%alb(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('ph_2', grid%ph_2(ids:ide-1, kds:kde, jds:jde-1)); CALL esm_dump_var('phb', grid%phb(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('mu_2', grid%mu_2(ids:ide-1, jds:jde-1)); CALL esm_dump_var('mub', grid%mub(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('mut', grid%mut(ids:ide-1, jds:jde-1)); CALL esm_dump_var('muts', grid%muts(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('c1h', grid%c1h(kds:kde-1)); CALL esm_dump_var('c2h', grid%c2h(kds:kde-1))
+       CALL esm_dump_var('fnm', grid%fnm(kds:kde)); CALL esm_dump_var('fnp', grid%fnp(kds:kde))
+       CALL esm_dump_var('th_phy', th_phy(ids:ide-1, kds:kde-1, jds:jde-1)); CALL esm_dump_var('pi_phy', pi_phy(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('p_phy', p_phy(ids:ide-1, kds:kde-1, jds:jde-1)); CALL esm_dump_var('rho', grid%rho(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('dz8w', dz8w(ids:ide-1, kds:kde-1, jds:jde-1)); CALL esm_dump_var('z', grid%z(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('z_at_w', grid%z_at_w(ids:ide-1, kds:kde, jds:jde-1)); CALL esm_dump_var('p8w', p8w(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('h_diabatic_in', grid%h_diabatic(ids:ide-1, kds:kde-1, jds:jde-1))
+       IF (P_QV >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qv', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QV))
+       IF (P_QC >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qc', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QC))
+       IF (P_QR >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qr', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QR))
+       IF (P_QI >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qi', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QI))
+       IF (P_QS >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qs', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QS))
+       IF (P_QG >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qg', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QG))
+       CALL esm_dump_close()  ! microphysics_driver opens its own dumps (wsm6); the outputs go to 'mp3d_out'
+     ENDIF
 
      CALL wrf_debug ( 200 , ' call microphysics_driver' )
 
@@ -4447,6 +4479,18 @@ BENCH_START(micro_driver_tim)
 
                                                                           
 BENCH_END(micro_driver_tim)
+     esm_mp3o = esm_dump_want('mp3d_out') .AND. grid%num_tiles == 1  ! its own call counter, one call per step
+     IF ( esm_mp3o ) THEN
+       CALL esm_dump_open('mp3d_out')
+       CALL esm_dump_var('th_phy_out', th_phy(ids:ide-1, kds:kde-1, jds:jde-1))
+       IF (P_QV >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qv_out', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QV))
+       IF (P_QC >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qc_out', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QC))
+       IF (P_QR >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qr_out', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QR))
+       IF (P_QI >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qi_out', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QI))
+       IF (P_QS >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qs_out', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QS))
+       IF (P_QG >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qg_out', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QG))
+       CALL esm_dump_var('rainncv', grid%rainncv(ids:ide-1, jds:jde-1)); CALL esm_dump_var('sr', grid%sr(ids:ide-1, jds:jde-1))
+     ENDIF
      ! EarthSciML: microphysics step outputs
      IF (esm_sa_mp) THEN
      CALL esm_dump_var('th_out', th_phy(esm_i1:esm_i2,esm_k1:esm_k2,esm_j))
@@ -4577,6 +4621,11 @@ BENCH_START(moist_phys_end_tim)
 
      END DO
      !$OMP END PARALLEL DO
+     IF ( esm_mp3o ) THEN
+       CALL esm_dump_var('t_2_out', grid%t_2(ids:ide-1, kds:kde-1, jds:jde-1)); CALL esm_dump_var('h_diabatic', grid%h_diabatic(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('th_phy_m_t0', grid%th_phy_m_t0(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_close()
+     ENDIF
 
 #if ( defined( DM_PARALLEL ) && ( ! defined( STUBMPI ) ) )
 #       include "HALO_EM_THETAM.inc"
