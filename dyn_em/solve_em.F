@@ -185,6 +185,8 @@ SUBROUTINE solve_em ( grid , config_flags  &
    INTEGER :: esm_i1, esm_i2, esm_k1, esm_k2, esm_j
    LOGICAL :: esm_prp
    LOGICAL :: esm_ssp, esm_ss, esm_ssf
+   LOGICAL :: esm_mu
+   CHARACTER(len=8) :: esm_qn
    INTEGER :: esm_pj1, esm_pj2
    REAL , ALLOCATABLE , DIMENSION(:)  :: max_vert_cfl_tmp, max_horiz_cfl_tmp
    LOGICAL :: leapfrog
@@ -2435,6 +2437,27 @@ BENCH_END(small_step_finish_tim)
 #endif
 #endif
 #endif
+       ! EarthSciML: the moist scalar update of each RK stage (rk_scalar_tend + rk_update_scalar):
+       ! the stage's time-averaged mass fluxes and column masses, then per advected species its
+       ! predictor q*, its advective and other tendencies and its updated value.
+       esm_mu = esm_dump_want('moist_upd') .AND. grid%num_tiles == 1
+       IF ( esm_mu ) THEN
+         CALL esm_dump_open('moist_upd')
+         CALL esm_dump_var('rk_step', rk_step); CALL esm_dump_var('dt_rk', dt_rk)
+         CALL esm_dump_var('moist_adv_opt', config_flags%moist_adv_opt); CALL esm_dump_var('num_3d_m', num_3d_m)
+         CALL esm_dump_var('P_QV', P_QV); CALL esm_dump_var('P_QC', P_QC); CALL esm_dump_var('P_QR', P_QR)
+         CALL esm_dump_var('P_QI', P_QI); CALL esm_dump_var('P_QS', P_QS); CALL esm_dump_var('P_QG', P_QG)
+         CALL esm_dump_var('ru_m', grid%ru_m(ids:ide, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('rv_m', grid%rv_m(ids:ide-1, kds:kde-1, jds:jde))
+         CALL esm_dump_var('ww_m', grid%ww_m(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('mu_1', grid%mu_1(ids:ide-1, jds:jde-1)); CALL esm_dump_var('mu_2', grid%mu_2(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('mub', grid%mub(ids:ide-1, jds:jde-1)); CALL esm_dump_var('muts', grid%muts(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('mut', grid%mut(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('c1h', grid%c1h(kds:kde-1)); CALL esm_dump_var('c2h', grid%c2h(kds:kde-1))
+         CALL esm_dump_var('msftx', grid%msftx(ids:ide-1, jds:jde-1)); CALL esm_dump_var('msfty', grid%msfty(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('rdx', grid%rdx); CALL esm_dump_var('rdy', grid%rdy)
+         CALL esm_dump_var('rdnw', grid%rdnw(kds:kde-1)); CALL esm_dump_var('fnm', grid%fnm(kds:kde)); CALL esm_dump_var('fnp', grid%fnp(kds:kde))
+       ENDIF
        moist_scalar_advance: IF (num_3d_m >= PARAM_FIRST_SCALAR )  THEN
 
          moist_variable_loop: DO im = PARAM_FIRST_SCALAR, num_3d_m
@@ -2504,6 +2527,18 @@ BENCH_START(rk_scalar_tend_tim)
                ENDIF
 
 BENCH_END(rk_scalar_tend_tim)
+               IF ( esm_mu ) THEN
+                 esm_qn = 'q'
+                 IF (im == P_QV) esm_qn = 'qv'
+                 IF (im == P_QC) esm_qn = 'qc'
+                 IF (im == P_QR) esm_qn = 'qr'
+                 IF (im == P_QI) esm_qn = 'qi'
+                 IF (im == P_QS) esm_qn = 'qs'
+                 IF (im == P_QG) esm_qn = 'qg'
+                 CALL esm_dump_var('q_star_'//TRIM(esm_qn), moist(ids:ide-1, kds:kde-1, jds:jde-1, im))
+                 CALL esm_dump_var('advect_tend_'//TRIM(esm_qn), advect_tend(ids:ide-1, kds:kde-1, jds:jde-1))
+                 CALL esm_dump_var('sc_tend_'//TRIM(esm_qn), moist_tend(ids:ide-1, kds:kde-1, jds:jde-1, im))
+               ENDIF
 
 BENCH_START(rlx_bdy_scalar_tim)
                IF( ( config_flags%specified .or. config_flags%nested ) .and. rk_step == 1 ) THEN 
@@ -2691,6 +2726,17 @@ BENCH_START(update_scal_tim)
 #endif
 #endif
 BENCH_END(update_scal_tim)
+               IF ( esm_mu ) THEN
+                 esm_qn = 'q'
+                 IF (im == P_QV) esm_qn = 'qv'
+                 IF (im == P_QC) esm_qn = 'qc'
+                 IF (im == P_QR) esm_qn = 'qr'
+                 IF (im == P_QI) esm_qn = 'qi'
+                 IF (im == P_QS) esm_qn = 'qs'
+                 IF (im == P_QG) esm_qn = 'qg'
+                 CALL esm_dump_var('q_new_'//TRIM(esm_qn), moist(ids:ide-1, kds:kde-1, jds:jde-1, im))
+                 CALL esm_dump_var('q_n_'//TRIM(esm_qn), moist_old(ids:ide-1, kds:kde-1, jds:jde-1, im))
+               ENDIF
 
 BENCH_START(flow_depbdy_tim)
                IF( config_flags%specified .AND. ( .NOT. config_flags%have_bcs_moist ) ) THEN
@@ -2716,6 +2762,7 @@ BENCH_END(flow_depbdy_tim)
          ENDDO moist_variable_loop
 
        ENDIF moist_scalar_advance
+       IF ( esm_mu ) CALL esm_dump_close()
 
 BENCH_START(tke_adv_tim)
        TKE_advance: IF (config_flags%km_opt .eq. 2.or.config_flags%km_opt.eq.5) then ! XZ
