@@ -133,6 +133,9 @@ CONTAINS
    CHARACTER(LEN=16) :: esm_rot_env
    INTEGER :: esm_rot_st
    REAL :: esm_lx, esm_ly, esm_tp, esm_xc, esm_xu, esm_yc, esm_yv
+   CHARACTER(LEN=32) :: esm_hill_env
+   INTEGER :: esm_hill_st, esm_hill_len
+   REAL :: esm_hm, esm_ha, esm_hic, esm_hjc
    REAL :: mtn_ht
    REAL :: randx       ! for LES
    INTEGER :: ks, ke, id
@@ -936,9 +939,21 @@ CONTAINS
   ENDDO
 
   CASE (quarter_ss, convrad, squall2d_x, squall2d_y, grav2d_x, b_wave, seabreeze2d_x)
+!  EarthSciML instrumentation: with ESM_IDEAL_HILL=<hm> in the environment, give the case an
+!  isolated three-dimensional bell-shaped hill of height hm (m),
+!    ht = hm / (1 + r^2/a^2)^1.5,  a = 2 dx,
+!  centred at grid point (0.4 (ide-ids), 0.55 (jde-jds)) so that it is off the domain centre
+!  in both directions (the terrain-following terms of the dynamics vanish on flat ground).
+!  Evaluated at every point the flat case sets, as the hill2d_x case does.
+  esm_hm = 0.
+  CALL GET_ENVIRONMENT_VARIABLE('ESM_IDEAL_HILL', esm_hill_env, LENGTH=esm_hill_len, STATUS=esm_hill_st)
+  IF ( esm_hill_st == 0 .AND. esm_hill_len > 0 ) READ(esm_hill_env, *) esm_hm
+  esm_ha  = 2.
+  esm_hic = float(ids) + 0.4*float(ide-ids)
+  esm_hjc = float(jds) + 0.55*float(jde-jds)
   DO j=jts,jte
   DO i=its,ite  
-    grid%ht(i,j) = 0.
+    grid%ht(i,j) = esm_hm/(1. + ((float(i)-esm_hic)**2 + (float(j)-esm_hjc)**2)/esm_ha**2)**1.5
     grid%phb(i,1,j) = g*grid%ht(i,j)
     grid%php(i,1,j) = 0.
     grid%ph0(i,1,j) = grid%phb(i,1,j)
