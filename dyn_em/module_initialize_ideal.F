@@ -134,6 +134,8 @@ CONTAINS
    INTEGER :: esm_rot_st
    REAL :: esm_lx, esm_ly, esm_tp, esm_xc, esm_xu, esm_yc, esm_yv
    CHARACTER(LEN=32) :: esm_hill_env
+   CHARACTER(LEN=16) :: esm_land_env
+   INTEGER :: esm_land_len, esm_land_st
    INTEGER :: esm_hill_st, esm_hill_len
    REAL :: esm_hm, esm_ha, esm_hic, esm_hjc
    REAL :: mtn_ht
@@ -463,6 +465,21 @@ CONTAINS
 !end if
       END DO
    END DO
+!  EarthSciML instrumentation: with ESM_IDEAL_LAND set in the environment, put land under the domain so the
+!  land-surface scheme is active: 'all' (or any other value) makes every column land (xland 1, lu_index 18 as the
+!  commented-out ocean-land configuration above), 'west' only the west half (i <= (ide-1)/2), for a land-sea contrast.
+   CALL GET_ENVIRONMENT_VARIABLE('ESM_IDEAL_LAND', esm_land_env, LENGTH=esm_land_len, STATUS=esm_land_st)
+   IF (esm_land_st == 0 .AND. esm_land_len > 0) THEN
+      DO j = jts, MIN(jde-1,jte)
+         DO i = its, MIN(ide-1,ite)
+            IF (esm_land_env(1:esm_land_len) /= 'west' .OR. i <= (ide-1)/2) THEN
+               grid%xland(i,j)    = 1.
+               grid%lu_index(i,j) = 18
+            END IF
+         END DO
+      END DO
+      CALL wrf_message('ESM_IDEAL_LAND: land surface under the idealized domain ('//esm_land_env(1:esm_land_len)//')')
+   END IF
 
 ! for Noah LSM, additional variables need to be initialized
 

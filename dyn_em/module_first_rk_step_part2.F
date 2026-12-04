@@ -143,7 +143,7 @@ CONTAINS
     LOGICAL :: stepsp_test
     ! EarthSciML instrumentation (module_esm_dump): 'theta_m_conv' dump around conv_t_tendf_to_moist
     LOGICAL :: esm_thm
-    INTEGER :: esm_i, esm_j, esm_kc
+    INTEGER :: esm_i, esm_j, esm_kc, esm_ie, esm_je, esm_ke
 
 #if ( WRF_DFI_RADAR == 1 )
     INTEGER  i_start,i_end,j_start,j_end,i,j,k
@@ -1040,6 +1040,32 @@ BENCH_END(tke_rhs_tim)
          CALL esm_dump_var('t_tendf_out', t_tendf(esm_i,1:esm_kc,esm_j))
          CALL esm_dump_close()
        END IF
+      ! EarthSciML: full-domain physics tendencies as the dynamics receives them (after calculate_phy_tend,
+      ! update_phy_ten and conv_t_tendf_to_moist): coupled *blten / rthraten and the ru/rv/t/moist tendf arrays
+      IF (esm_dump_want('phys3d_out') .AND. grid%num_tiles == 1 .AND. grid%i_start(1) == ids .AND. grid%j_start(1) == jds) THEN
+        esm_ie = ide-1; esm_je = jde-1; esm_ke = kde-1
+        CALL esm_dump_open('phys3d_out')
+        CALL esm_dump_var('itimestep', grid%itimestep); CALL esm_dump_var('dt', grid%dt)
+        CALL esm_dump_var('use_theta_m', config_flags%use_theta_m); CALL esm_dump_var('rvovrd', rvovrd)
+        CALL esm_dump_var('mut', grid%mut(ids:esm_ie,jds:esm_je))
+        CALL esm_dump_var('c1h', grid%c1h(kds:esm_ke)); CALL esm_dump_var('c2h', grid%c2h(kds:esm_ke))
+        CALL esm_dump_var('t_1', grid%t_1(ids:esm_ie,kds:esm_ke,jds:esm_je))
+        CALL esm_dump_var('qv_old', moist_old(ids:esm_ie,kds:esm_ke,jds:esm_je,P_qv))
+        CALL esm_dump_var('rublten', grid%rublten(ids:esm_ie,kds:esm_ke,jds:esm_je))
+        CALL esm_dump_var('rvblten', grid%rvblten(ids:esm_ie,kds:esm_ke,jds:esm_je))
+        CALL esm_dump_var('rthblten', grid%rthblten(ids:esm_ie,kds:esm_ke,jds:esm_je))
+        CALL esm_dump_var('rqvblten', grid%rqvblten(ids:esm_ie,kds:esm_ke,jds:esm_je))
+        CALL esm_dump_var('rthraten', grid%rthraten(ids:esm_ie,kds:esm_ke,jds:esm_je))
+        CALL esm_dump_var('ru_tendf', ru_tendf(ids:ide,kds:esm_ke,jds:esm_je))
+        CALL esm_dump_var('rv_tendf', rv_tendf(ids:esm_ie,kds:esm_ke,jds:jde))
+        CALL esm_dump_var('rw_tendf', rw_tendf(ids:esm_ie,kds:kde,jds:esm_je))
+        CALL esm_dump_var('t_tendf', t_tendf(ids:esm_ie,kds:esm_ke,jds:esm_je))
+        CALL esm_dump_var('ph_tendf', ph_tendf(ids:esm_ie,kds:kde,jds:esm_je))
+        CALL esm_dump_var('qv_tend', moist_tend(ids:esm_ie,kds:esm_ke,jds:esm_je,P_qv))
+        IF (P_QC >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qc_tend', moist_tend(ids:esm_ie,kds:esm_ke,jds:esm_je,P_QC))
+        IF (P_QI >= PARAM_FIRST_SCALAR) CALL esm_dump_var('qi_tend', moist_tend(ids:esm_ie,kds:esm_ke,jds:esm_je,P_QI))
+        CALL esm_dump_close()
+      END IF
 
 ! calculate vertical diffusion first and then horizontal
 ! (keep this order)
