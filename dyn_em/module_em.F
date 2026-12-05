@@ -926,6 +926,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    ENDIF
    IF ( esm_dyn ) esm_rw0 = rw_tend(esm_i,:,esm_j)
 
+   IF ( esm_d3 ) esm_d3w = rw_tend(ids:ide-1, kds:kde, jds:jde-1)  ! esm w_damp
    CALL w_damp   ( rw_tend, max_vert_cfl,             &
                     max_horiz_cfl,                    &
                     u, v, ww, w, mut, c1f, c2f, rdnw, &
@@ -935,6 +936,13 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
                     ims, ime, jms, jme, kms, kme,     &
                     its, ite, jts, jte, kts, kte     )
    IF ( esm_dyn ) CALL esm_dump_var('drw_w_damp', rw_tend(esm_i,1:esm_kn,esm_j)-esm_rw0(1:esm_kn))
+   IF ( esm_d3 ) THEN  ! esm wdamp3d
+     CALL esm_dump_var('drw_wdamp3d', rw_tend(ids:ide-1, kds:kde, jds:jde-1) - esm_d3w)
+     CALL esm_dump_var('w_crit_cfl', config_flags%w_crit_cfl); CALL esm_dump_var('zadvect_implicit', config_flags%zadvect_implicit)
+     CALL esm_dump_var('w_damping', config_flags%w_damping); CALL esm_dump_var('w_alpha', w_alpha); CALL esm_dump_var('w_beta', w_beta)
+     CALL esm_dump_var('w_wdamp', w(ids:ide-1, kds:kde, jds:jde-1)); CALL esm_dump_var('ww_wdamp', ww(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('mut_wdamp', mut(ids:ide-1, jds:jde-1))
+   ENDIF
    IF ( esm_d3 ) esm_d3w = rw_tend(ids:ide-1, kds:kde, jds:jde-1)
    IF ( esm_dyn ) THEN
      esm_ru0 = ru_tend(esm_i,:,esm_j); esm_rv0 = rv_tend(esm_i,:,esm_j); esm_rw0 = rw_tend(esm_i,:,esm_j)

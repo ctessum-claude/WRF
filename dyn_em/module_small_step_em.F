@@ -10,6 +10,7 @@ MODULE module_small_step_em
 
    USE module_configure
    USE module_model_constants
+   USE module_esm_dump, only: esm_dump_want, esm_dump_open, esm_dump_close, esm_dump_var
 
 CONTAINS
 
@@ -1253,6 +1254,8 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
       REAL, DIMENSION( its:ite ) :: mut_inv, msft_inv
       REAL, DIMENSION( its:ite, kts:kte ) :: rhs, wdwn
       INTEGER :: i,j,k, i_start, i_end, j_start, j_end, k_start, k_end
+      LOGICAL :: esm_d3  ! esm damp3
+      REAL, ALLOCATABLE :: esm_wpre(:,:,:)
       REAL, DIMENSION (kts:kte) :: dampwt
       real :: htop,hbot,hdepth,hk
       real    :: pi,dampmag
@@ -1282,6 +1285,12 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
       ENDIF
    pi = 4.*atan(1.)
    dampmag = dts*config_flags%dampcoef
+   esm_d3 = .false.
+   IF (config_flags%damp_opt .eq. 3) esm_d3 = esm_dump_want('damp3')
+   IF ( esm_d3 .AND. .NOT. (its == ids .AND. ite == ide .AND. jts == jds .AND. jte == jde) ) esm_d3 = .false.
+   IF ( esm_d3 ) THEN
+     ALLOCATE(esm_wpre(ims:ime,kms:kme,jms:jme)); esm_wpre = 0.
+   END IF
    hdepth=config_flags%zdamp
 ! calculation of phi and w equations
 !   Comments on map scale factors:
@@ -1442,6 +1451,7 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
     ENDDO
     ENDDO
 
+    IF ( esm_d3 ) esm_wpre(:,:,j) = w(:,:,j)
     IF (config_flags%damp_opt .eq. 3) THEN
       DO k=k_end+1,2,-1
       DO i=i_start, i_end
@@ -1465,6 +1475,24 @@ SUBROUTINE advance_w( w, rw_tend, ww, w_save, u, v,  &
     ENDDO
 
   ENDDO j_loop_w
+
+   IF ( esm_d3 ) THEN
+     CALL esm_dump_open('damp3')
+     CALL esm_dump_var('w_pre', esm_wpre(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('w_post', w(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('w_save', w_save(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('ph_1', ph_1(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('phb', phb(ids:ide-1, kds:kde, jds:jde-1))
+     CALL esm_dump_var('mut', mut(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('msfty', msfty(ids:ide-1, jds:jde-1))
+     CALL esm_dump_var('c1f', c1f(kds:kde)); CALL esm_dump_var('c2f', c2f(kds:kde))
+     CALL esm_dump_var('dts', dts); CALL esm_dump_var('dampcoef', config_flags%dampcoef)
+     CALL esm_dump_var('zdamp', config_flags%zdamp); CALL esm_dump_var('g', g)
+     CALL esm_dump_var('i_start', i_start); CALL esm_dump_var('i_end', i_end)
+     CALL esm_dump_var('j_start', j_start); CALL esm_dump_var('j_end', j_end)
+     CALL esm_dump_close()
+     DEALLOCATE(esm_wpre)
+   END IF
 
 END SUBROUTINE advance_w
 
