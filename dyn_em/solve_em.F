@@ -185,7 +185,7 @@ SUBROUTINE solve_em ( grid , config_flags  &
    INTEGER :: esm_i1, esm_i2, esm_k1, esm_k2, esm_j
    LOGICAL :: esm_prp
    LOGICAL :: esm_ssp, esm_ss, esm_ssf
-   LOGICAL :: esm_lbc, esm_lbcrk, esm_lbcq, esm_lbcw
+   LOGICAL :: esm_lbc, esm_lbcrk, esm_lbcq, esm_lbcw, esm_rkt
    LOGICAL :: esm_mu
    LOGICAL :: esm_mp3, esm_mp3o
    CHARACTER(len=8) :: esm_qn
@@ -945,6 +945,24 @@ BENCH_END(rk_tend_tim)
        ENDIF
      ENDIF
 
+
+       ! EarthSciML: the large-step dynamics tendencies of rk_tendency at RK stage 1 ('rkt').
+       esm_rkt = .FALSE.
+       IF ( rk_step == 1 ) esm_rkt = esm_dump_want('rkt') .AND. grid%num_tiles == 1
+       IF ( esm_rkt ) THEN
+         CALL esm_dump_open('rkt')
+         CALL esm_dump_var('ru_tend', grid%ru_tend(ids:ide, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('rv_tend', grid%rv_tend(ids:ide-1, kds:kde-1, jds:jde))
+         CALL esm_dump_var('rw_tend', rw_tend(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('ph_tend', ph_tend(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('t_tend', t_tend(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('mu_tend', mu_tend(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('ru', grid%ru(ids:ide, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('rv', grid%rv(ids:ide-1, kds:kde-1, jds:jde))
+         CALL esm_dump_var('ww', grid%ww(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('w_2', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_close()
+       ENDIF
 
        ! EarthSciML: specified lateral boundaries, the relaxation (relax_bdy_dry, RK stage 1 only) and the
        ! specified-zone tendencies (spec_bdy_dry): inputs, the boundary arrays, and the tendencies before/after.
