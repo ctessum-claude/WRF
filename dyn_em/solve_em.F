@@ -185,6 +185,7 @@ SUBROUTINE solve_em ( grid , config_flags  &
    INTEGER :: esm_i1, esm_i2, esm_k1, esm_k2, esm_j
    LOGICAL :: esm_prp
    LOGICAL :: esm_ssp, esm_ss, esm_ssf
+   LOGICAL :: esm_lbc, esm_lbcrk, esm_lbcq, esm_lbcw
    LOGICAL :: esm_mu
    LOGICAL :: esm_mp3, esm_mp3o
    CHARACTER(len=8) :: esm_qn
@@ -944,6 +945,85 @@ BENCH_END(rk_tend_tim)
        ENDIF
      ENDIF
 
+
+       ! EarthSciML: specified lateral boundaries, the relaxation (relax_bdy_dry, RK stage 1 only) and the
+       ! specified-zone tendencies (spec_bdy_dry): inputs, the boundary arrays, and the tendencies before/after.
+       esm_lbc = .FALSE.
+       IF ( rk_step == 1 .AND. config_flags%specified ) esm_lbc = esm_dump_want('lbc') .AND. grid%num_tiles == 1
+       IF ( esm_lbc ) THEN
+         CALL esm_dump_open('lbc')
+         CALL esm_dump_var('dt', grid%dt); CALL esm_dump_var('dtbc', grid%dtbc)
+         CALL esm_dump_var('spec_bdy_width', config_flags%spec_bdy_width)
+         CALL esm_dump_var('spec_zone', grid%spec_zone); CALL esm_dump_var('relax_zone', grid%relax_zone)
+         CALL esm_dump_var('fcx', grid%fcx(1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('gcx', grid%gcx(1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('c1h', grid%c1h(kds:kde-1)); CALL esm_dump_var('c2h', grid%c2h(kds:kde-1))
+         CALL esm_dump_var('c1f', grid%c1f(kds:kde)); CALL esm_dump_var('c2f', grid%c2f(kds:kde))
+         CALL esm_dump_var('msfuy', grid%msfuy(ids:ide, jds:jde-1)); CALL esm_dump_var('msfvx', grid%msfvx(ids:ide-1, jds:jde))
+         CALL esm_dump_var('msfty', grid%msfty(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('ru', grid%ru(ids:ide, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('rv', grid%rv(ids:ide-1, kds:kde-1, jds:jde))
+         CALL esm_dump_var('u_2', grid%u_2(ids:ide, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('v_2', grid%v_2(ids:ide-1, kds:kde-1, jds:jde))
+         CALL esm_dump_var('ph_2', grid%ph_2(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('t_2', grid%t_2(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('w_2', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('mu_2', grid%mu_2(ids:ide-1, jds:jde-1)); CALL esm_dump_var('mut', grid%mut(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('mub', grid%mub(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('u_save_pre', grid%u_save(ids:ide, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('v_save_pre', grid%v_save(ids:ide-1, kds:kde-1, jds:jde))
+         CALL esm_dump_var('ph_save_pre', ph_save(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('t_save_pre', grid%t_save(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('mu_tend_pre', mu_tend(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('u_bxs', grid%u_bxs(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('u_btxs', grid%u_btxs(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('u_bxe', grid%u_bxe(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('u_btxe', grid%u_btxe(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('u_bys', grid%u_bys(ids:ide, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('u_btys', grid%u_btys(ids:ide, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('u_bye', grid%u_bye(ids:ide, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('u_btye', grid%u_btye(ids:ide, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('v_bxs', grid%v_bxs(jds:jde, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('v_btxs', grid%v_btxs(jds:jde, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('v_bxe', grid%v_bxe(jds:jde, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('v_btxe', grid%v_btxe(jds:jde, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('v_bys', grid%v_bys(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('v_btys', grid%v_btys(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('v_bye', grid%v_bye(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('v_btye', grid%v_btye(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('ph_bxs', grid%ph_bxs(jds:jde-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('ph_btxs', grid%ph_btxs(jds:jde-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('ph_bxe', grid%ph_bxe(jds:jde-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('ph_btxe', grid%ph_btxe(jds:jde-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('ph_bys', grid%ph_bys(ids:ide-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('ph_btys', grid%ph_btys(ids:ide-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('ph_bye', grid%ph_bye(ids:ide-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('ph_btye', grid%ph_btye(ids:ide-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('t_bxs', grid%t_bxs(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('t_btxs', grid%t_btxs(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('t_bxe', grid%t_bxe(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('t_btxe', grid%t_btxe(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('t_bys', grid%t_bys(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('t_btys', grid%t_btys(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('t_bye', grid%t_bye(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('t_btye', grid%t_btye(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('w_bxs', grid%w_bxs(jds:jde-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('w_btxs', grid%w_btxs(jds:jde-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('w_bxe', grid%w_bxe(jds:jde-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('w_btxe', grid%w_btxe(jds:jde-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('w_bys', grid%w_bys(ids:ide-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('w_btys', grid%w_btys(ids:ide-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('w_bye', grid%w_bye(ids:ide-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('w_btye', grid%w_btye(ids:ide-1, kds:kde, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('mu_bxs', grid%mu_bxs(jds:jde-1, 1:1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('mu_bxe', grid%mu_bxe(jds:jde-1, 1:1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('mu_bys', grid%mu_bys(ids:ide-1, 1:1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('mu_bye', grid%mu_bye(ids:ide-1, 1:1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('mu_btxs', grid%mu_btxs(jds:jde-1, 1:1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('mu_btxe', grid%mu_btxe(jds:jde-1, 1:1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('mu_btys', grid%mu_btys(ids:ide-1, 1:1, 1:config_flags%spec_bdy_width))
+         CALL esm_dump_var('mu_btye', grid%mu_btye(ids:ide-1, 1:1, 1:config_flags%spec_bdy_width))
+       ENDIF
 BENCH_START(relax_bdy_dry_tim)
      !$OMP PARALLEL DO   &
      !$OMP PRIVATE ( ij )
@@ -979,6 +1059,14 @@ BENCH_START(relax_bdy_dry_tim)
 
        ENDIF
 
+       IF ( esm_lbc ) THEN
+         CALL esm_dump_var('u_relax', grid%u_save(ids:ide, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('v_relax', grid%v_save(ids:ide-1, kds:kde-1, jds:jde))
+         CALL esm_dump_var('ph_relax', ph_save(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('t_relax', grid%t_save(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('mu_tend_relax', mu_tend(ids:ide-1, jds:jde-1))
+         CALL esm_dump_close()
+       ENDIF
        CALL rk_addtend_dry( grid%ru_tend,  grid%rv_tend,  rw_tend,  ph_tend,  t_tend,  &
                             ru_tendf, rv_tendf, rw_tendf, ph_tendf, t_tendf, &
                             grid%u_save, grid%v_save, w_save, ph_save, grid%t_save, &
@@ -994,6 +1082,18 @@ BENCH_START(relax_bdy_dry_tim)
                             grid%j_start(ij), grid%j_end(ij),                &
                             k_start, k_end                                  )
 
+       esm_lbcrk = .FALSE.
+       IF ( config_flags%specified ) esm_lbcrk = esm_dump_want('lbc_rk') .AND. grid%num_tiles == 1
+       IF ( esm_lbcrk ) THEN
+         CALL esm_dump_open('lbc_rk')
+         CALL esm_dump_var('rk_step', rk_step); CALL esm_dump_var('dtbc', grid%dtbc)
+         CALL esm_dump_var('ru_tend_add', grid%ru_tend(ids:ide, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('rv_tend_add', grid%rv_tend(ids:ide-1, kds:kde-1, jds:jde))
+         CALL esm_dump_var('ph_tend_add', ph_tend(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('t_tend_add', t_tend(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('rw_tend_add', rw_tend(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('mu_tend_add', mu_tend(ids:ide-1, jds:jde-1))
+       ENDIF
        IF( config_flags%specified .or. config_flags%nested ) THEN 
          CALL spec_bdy_dry ( config_flags,                                    &
                              grid%ru_tend, grid%rv_tend, ph_tend, t_tend,               &
@@ -1063,6 +1163,15 @@ BENCH_START(relax_bdy_dry_tim)
      END DO
      !$OMP END PARALLEL DO
 BENCH_END(relax_bdy_dry_tim)
+     IF ( esm_lbcrk ) THEN
+       CALL esm_dump_var('ru_tend_spec', grid%ru_tend(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('rv_tend_spec', grid%rv_tend(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('ph_tend_spec', ph_tend(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('t_tend_spec', t_tend(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('rw_tend_spec', rw_tend(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('mu_tend_spec', mu_tend(ids:ide-1, jds:jde-1))
+       CALL esm_dump_close()
+     ENDIF
 
 !<DESCRIPTION>
 !<pre>
@@ -1755,6 +1864,13 @@ BENCH_START(spec_bdynhyd_tim)
                                      grid%i_start(ij), grid%i_end(ij),&
                                      grid%j_start(ij), grid%j_end(ij),&
                                      k_start    , k_end               )
+             esm_lbcw = .FALSE.
+             IF ( config_flags%specified .AND. rk_step == 1 .AND. iteration == 1 ) &
+               esm_lbcw = esm_dump_want('lbc_w') .AND. grid%num_tiles == 1
+             IF ( esm_lbcw ) THEN
+               CALL esm_dump_open('lbc_w')
+               CALL esm_dump_var('w_2_pre', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+             ENDIF
              IF( config_flags%specified ) THEN
                CALL zero_grad_bdy ( grid%w_2,                         &
                                     'w'         , config_flags,       &
@@ -1765,6 +1881,10 @@ BENCH_START(spec_bdynhyd_tim)
                                     grid%i_start(ij), grid%i_end(ij), &
                                     grid%j_start(ij), grid%j_end(ij), &
                                     k_start    , k_end                )
+               IF ( esm_lbcw ) THEN
+                 CALL esm_dump_var('w_2_post', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+                 CALL esm_dump_close()
+               ENDIF
              ELSE
                CALL spec_bdyupdate ( grid%w_2, rw_tend, dts_rk,       &
                                      'h'         , config_flags,      &
@@ -2542,6 +2662,24 @@ BENCH_END(rk_scalar_tend_tim)
                ENDIF
 
 BENCH_START(rlx_bdy_scalar_tim)
+               esm_lbcq = .FALSE.
+               IF ( config_flags%specified .AND. rk_step == 1 .AND. im == P_QV ) &
+                 esm_lbcq = esm_dump_want('lbc_q') .AND. grid%num_tiles == 1
+               IF ( esm_lbcq ) THEN
+                 CALL esm_dump_open('lbc_q')
+                 CALL esm_dump_var('dtbc', grid%dtbc)
+                 CALL esm_dump_var('qv', moist(ids:ide-1, kds:kde-1, jds:jde-1, im))
+                 CALL esm_dump_var('mut', grid%mut(ids:ide-1, jds:jde-1))
+                 CALL esm_dump_var('qv_tend_pre', moist_tend(ids:ide-1, kds:kde-1, jds:jde-1, im))
+                 CALL esm_dump_var('qv_bxs', moist_bxs(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width, im))
+                 CALL esm_dump_var('qv_bxe', moist_bxe(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width, im))
+                 CALL esm_dump_var('qv_bys', moist_bys(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width, im))
+                 CALL esm_dump_var('qv_bye', moist_bye(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width, im))
+                 CALL esm_dump_var('qv_btxs', moist_btxs(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width, im))
+                 CALL esm_dump_var('qv_btxe', moist_btxe(jds:jde-1, kds:kde-1, 1:config_flags%spec_bdy_width, im))
+                 CALL esm_dump_var('qv_btys', moist_btys(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width, im))
+                 CALL esm_dump_var('qv_btye', moist_btye(ids:ide-1, kds:kde-1, 1:config_flags%spec_bdy_width, im))
+               ENDIF
                IF( ( config_flags%specified .or. config_flags%nested ) .and. rk_step == 1 ) THEN 
                  IF ( im .EQ. P_QV .OR. config_flags%nested .OR. &
                     ( config_flags%specified .AND. config_flags%have_bcs_moist ) ) THEN
@@ -2578,6 +2716,10 @@ BENCH_START(rlx_bdy_scalar_tim)
                  ENDIF
                ENDIF
 BENCH_END(rlx_bdy_scalar_tim)
+               IF ( esm_lbcq ) THEN
+                 CALL esm_dump_var('qv_tend_post', moist_tend(ids:ide-1, kds:kde-1, jds:jde-1, im))
+                 CALL esm_dump_close()
+               ENDIF
 
              ENDDO moist_tile_loop_1
              !$OMP END PARALLEL DO
