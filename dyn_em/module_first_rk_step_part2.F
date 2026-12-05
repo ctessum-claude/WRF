@@ -59,6 +59,7 @@ CONTAINS
     USE module_bc, ONLY : set_physical_bc3d, set_physical_bc2d
     USE module_physics_addtendc, ONLY : update_phy_ten
     USE module_esm_dump, ONLY : esm_dump_want, esm_dump_open, esm_dump_close, esm_dump_var, esm_dump_col
+    USE module_diffusion_em, ONLY : esm_tke_terms
 
     USE module_sfs_driver !JDM
     USE module_stoch, ONLY : update_stoch_ten, perturb_physics_tend, RAND_PERT_UPDATE, contiguize_2d
@@ -144,6 +145,10 @@ CONTAINS
     ! EarthSciML instrumentation (module_esm_dump): 'theta_m_conv' dump around conv_t_tendf_to_moist
     LOGICAL :: esm_thm
     INTEGER :: esm_i, esm_j, esm_kc, esm_ie, esm_je, esm_ke
+    LOGICAL :: esm_tk
+    INTEGER :: esm_im
+    CHARACTER(LEN=16) :: esm_nm
+    REAL, ALLOCATABLE :: esm_ru(:,:,:), esm_rv(:,:,:), esm_rw(:,:,:), esm_rt(:,:,:), esm_rk(:,:,:), esm_rq(:,:,:,:)
 
 #if ( WRF_DFI_RADAR == 1 )
     INTEGER  i_start,i_end,j_start,j_end,i,j,k
@@ -429,6 +434,109 @@ BENCH_END(cal_phy_tend)
 ! tke diffusion
 
        IF(config_flags%diff_opt .eq. 2 .OR. config_flags%diff_opt .eq. 1) THEN
+       esm_tk = config_flags%diff_opt .eq. 2 .AND. grid%num_tiles == 1 .AND. grid%i_start(1) == ids .AND. grid%j_start(1) == jds
+       IF ( esm_tk .AND. esm_dump_want('tke3d_in') ) THEN
+         CALL esm_dump_open('tke3d_in')
+         CALL esm_dump_var('itimestep', grid%itimestep)
+         CALL esm_dump_var('dt', grid%dt)
+         CALL esm_dump_var('dx', grid%dx)
+         CALL esm_dump_var('dy', grid%dy)
+         CALL esm_dump_var('rdx', grid%rdx)
+         CALL esm_dump_var('rdy', grid%rdy)
+         CALL esm_dump_var('cf1', grid%cf1)
+         CALL esm_dump_var('cf2', grid%cf2)
+         CALL esm_dump_var('cf3', grid%cf3)
+         CALL esm_dump_var('diff_opt', config_flags%diff_opt)
+         CALL esm_dump_var('km_opt', config_flags%km_opt)
+         CALL esm_dump_var('mix_isotropic', config_flags%mix_isotropic)
+         CALL esm_dump_var('mix_full_fields', config_flags%mix_full_fields)
+         CALL esm_dump_var('mix_upper_bound', grid%mix_upper_bound)
+         CALL esm_dump_var('damp_opt', config_flags%damp_opt)
+         CALL esm_dump_var('zdamp', grid%zdamp)
+         CALL esm_dump_var('dampcoef', grid%dampcoef)
+         CALL esm_dump_var('khdif', grid%khdif)
+         CALL esm_dump_var('kvdif', grid%kvdif)
+         CALL esm_dump_var('c_k', config_flags%c_k)
+         CALL esm_dump_var('c_s', config_flags%c_s)
+         CALL esm_dump_var('tke_upper_bound', config_flags%tke_upper_bound)
+         CALL esm_dump_var('tke_drag_coefficient', config_flags%tke_drag_coefficient)
+         CALL esm_dump_var('tke_heat_flux', config_flags%tke_heat_flux)
+         CALL esm_dump_var('isfflx', config_flags%isfflx)
+         CALL esm_dump_var('sf_sfclay_physics', config_flags%sf_sfclay_physics)
+         CALL esm_dump_var('bl_pbl_physics', config_flags%bl_pbl_physics)
+         CALL esm_dump_var('use_theta_m', config_flags%use_theta_m)
+         CALL esm_dump_var('warm_rain', grid%warm_rain)
+         CALL esm_dump_var('num_moist', num_moist)
+         CALL esm_dump_var('num_scalar', num_scalar)
+         CALL esm_dump_var('param_first_scalar', PARAM_FIRST_SCALAR)
+         CALL esm_dump_var('p_qv', P_QV)
+         CALL esm_dump_var('open_xs', config_flags%open_xs)
+         CALL esm_dump_var('open_xe', config_flags%open_xe)
+         CALL esm_dump_var('open_ys', config_flags%open_ys)
+         CALL esm_dump_var('open_ye', config_flags%open_ye)
+         CALL esm_dump_var('periodic_x', config_flags%periodic_x)
+         CALL esm_dump_var('periodic_y', config_flags%periodic_y)
+         CALL esm_dump_var('g', g)
+         CALL esm_dump_var('r_d', r_d)
+         CALL esm_dump_var('r_v', r_v)
+         CALL esm_dump_var('cp', cp)
+         CALL esm_dump_var('t0', t0)
+         CALL esm_dump_var('p1000mb', p1000mb)
+         CALL esm_dump_var('rcp', rcp)
+         CALL esm_dump_var('xlv', xlv)
+         CALL esm_dump_var('ep_2', ep_2)
+         CALL esm_dump_var('u_2', grid%u_2(ids:ide,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('v_2', grid%v_2(ids:ide-1,kds:kde-1,jds:jde))
+         CALL esm_dump_var('w_2', grid%w_2(ids:ide-1,kds:kde,jds:jde-1))
+         CALL esm_dump_var('t_2', grid%t_2(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('tke_2', grid%tke_2(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('ph_2', grid%ph_2(ids:ide-1,kds:kde,jds:jde-1))
+         CALL esm_dump_var('phb', grid%phb(ids:ide-1,kds:kde,jds:jde-1))
+         CALL esm_dump_var('mut', grid%mut(ids:ide-1,jds:jde-1))
+         CALL esm_dump_var('muu', grid%muu(ids:ide,jds:jde-1))
+         CALL esm_dump_var('muv', grid%muv(ids:ide-1,jds:jde))
+         CALL esm_dump_var('th_phy', th_phy(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('p_phy', p_phy(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('t_phy', t_phy(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('pi_phy', pi_phy(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('p8w', p8w(ids:ide-1,kds:kde,jds:jde-1))
+         CALL esm_dump_var('t8w', t8w(ids:ide-1,kds:kde,jds:jde-1))
+         CALL esm_dump_var('rho', grid%rho(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('alt', grid%alt(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('hfx', grid%hfx(ids:ide-1,jds:jde-1))
+         CALL esm_dump_var('qfx', grid%qfx(ids:ide-1,jds:jde-1))
+         CALL esm_dump_var('ust', grid%ust(ids:ide-1,jds:jde-1))
+         CALL esm_dump_var('ustm', grid%ustm(ids:ide-1,jds:jde-1))
+         CALL esm_dump_var('u_base', grid%u_base(kds:kde-1))
+         CALL esm_dump_var('v_base', grid%v_base(kds:kde-1))
+         CALL esm_dump_var('t_base', grid%t_base(kds:kde-1))
+         CALL esm_dump_var('qv_base', grid%qv_base(kds:kde-1))
+         CALL esm_dump_var('t_init', grid%t_init(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('c1h', grid%c1h(kds:kde))
+         CALL esm_dump_var('c2h', grid%c2h(kds:kde))
+         CALL esm_dump_var('c1f', grid%c1f(kds:kde))
+         CALL esm_dump_var('c2f', grid%c2f(kds:kde))
+         CALL esm_dump_var('fnm', grid%fnm(kds:kde))
+         CALL esm_dump_var('fnp', grid%fnp(kds:kde))
+         CALL esm_dump_var('dn', grid%dn(kds:kde))
+         CALL esm_dump_var('dnw', grid%dnw(kds:kde))
+         CALL esm_dump_var('rdn', grid%rdn(kds:kde))
+         CALL esm_dump_var('rdnw', grid%rdnw(kds:kde))
+         CALL esm_dump_var('znu', grid%znu(kds:kde))
+         CALL esm_dump_var('znw', grid%znw(kds:kde))
+         CALL esm_dump_var('msftx', grid%msftx(ids:ide-1,jds:jde-1))
+         CALL esm_dump_var('msfty', grid%msfty(ids:ide-1,jds:jde-1))
+         CALL esm_dump_var('msfux', grid%msfux(ids:ide,jds:jde-1))
+         CALL esm_dump_var('msfuy', grid%msfuy(ids:ide,jds:jde-1))
+         CALL esm_dump_var('msfvx', grid%msfvx(ids:ide-1,jds:jde))
+         CALL esm_dump_var('msfvy', grid%msfvy(ids:ide-1,jds:jde))
+         CALL esm_dump_var('ht', grid%ht(ids:ide-1,jds:jde-1))
+         DO esm_im = 1, num_moist
+           WRITE(esm_nm,'(A,I0)') 'moist_', esm_im
+           CALL esm_dump_var(TRIM(esm_nm), moist(ids:ide-1,kds:kde-1,jds:jde-1,esm_im))
+         END DO
+         CALL esm_dump_close()
+       END IF
 
 BENCH_START(comp_diff_metrics_tim)
          !$OMP PARALLEL DO   &
@@ -682,6 +790,30 @@ BENCH_START(phy_bc_tim)
        ENDDO
        !$OMP END PARALLEL DO
 BENCH_END(phy_bc_tim)
+       IF ( esm_tk .AND. esm_dump_want('tke3d_km') ) THEN
+         CALL esm_dump_open('tke3d_km')
+         CALL esm_dump_var('itimestep', grid%itimestep)
+         CALL esm_dump_var('z', grid%z(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('rdz', grid%rdz(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('rdzw', grid%rdzw(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('zx', grid%zx(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('zy', grid%zy(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('div', grid%div(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('defor11', grid%defor11(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('defor22', grid%defor22(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('defor33', grid%defor33(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('defor12', grid%defor12(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('defor13', grid%defor13(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('defor23', grid%defor23(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('xkmh', grid%xkmh(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('xkmv', grid%xkmv(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('xkhh', grid%xkhh(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('xkhv', grid%xkhv(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('bn2', grid%bn2(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('tke_2', grid%tke_2(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_var('rho', grid%rho(ids:ide,kds:kde,jds:jde))
+         CALL esm_dump_close()
+       END IF
 
 !JDM
 IF ( ( config_flags%sfs_opt .GT. 0 ) .AND. ( config_flags%diff_opt .eq. 2 ) ) THEN
@@ -908,6 +1040,12 @@ to see if perturbation of moist potential temperature is OK.
        IF( config_flags%diff_opt .eq. 2 .and. ( config_flags%km_opt .eq. 2 .or. &
            config_flags%km_opt .eq. 5 ) ) THEN  ! XZ
 
+       IF ( esm_tk .AND. esm_dump_want('tke3d_rhs') .AND. config_flags%diff_opt .eq. 2 .AND. config_flags%km_opt .eq. 2 ) THEN
+         CALL esm_dump_open('tke3d_rhs')
+         CALL esm_dump_var('itimestep', grid%itimestep)
+         CALL esm_dump_var('tke_tend_in', tke_tend(ids:ide-1,kds:kde-1,jds:jde-1))
+         esm_tke_terms = .true.
+       END IF
 BENCH_START(tke_rhs_tim)
          !$OMP PARALLEL DO   &
          !$OMP PRIVATE ( ij )
@@ -939,6 +1077,12 @@ BENCH_START(tke_rhs_tim)
          ENDDO
          !$OMP END PARALLEL DO
 BENCH_END(tke_rhs_tim)
+       IF ( esm_tke_terms ) THEN
+         esm_tke_terms = .false.
+         CALL esm_dump_var('tke_tend_out', tke_tend(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_var('l_diss', grid%l_diss(ids:ide-1,kds:kde-1,jds:jde-1))
+         CALL esm_dump_close()
+       END IF
 
        ENDIF
 
@@ -1071,6 +1215,14 @@ BENCH_END(tke_rhs_tim)
 ! (keep this order)
 
        IF(config_flags%diff_opt .eq. 2) THEN
+         esm_tk = esm_tk .AND. esm_dump_want('tke3d_diff')
+         IF ( esm_tk ) THEN
+           CALL esm_dump_open('tke3d_diff')
+         CALL esm_dump_var('itimestep', grid%itimestep)
+           ALLOCATE( esm_ru(ids:ide,kds:kde-1,jds:jde-1), esm_rv(ids:ide-1,kds:kde-1,jds:jde), esm_rw(ids:ide-1,kds:kde,jds:jde-1), esm_rt(ids:ide-1,kds:kde-1,jds:jde-1), esm_rk(ids:ide-1,kds:kde-1,jds:jde-1), esm_rq(ids:ide-1,kds:kde-1,jds:jde-1,num_moist) )
+           esm_ru = ru_tendf(ids:ide,kds:kde-1,jds:jde-1); esm_rv = rv_tendf(ids:ide-1,kds:kde-1,jds:jde); esm_rw = rw_tendf(ids:ide-1,kds:kde,jds:jde-1)
+           esm_rt = t_tendf(ids:ide-1,kds:kde-1,jds:jde-1); esm_rk = tke_tend(ids:ide-1,kds:kde-1,jds:jde-1); esm_rq = moist_tend(ids:ide-1,kds:kde-1,jds:jde-1,:)
+         END IF
 
          IF (config_flags%bl_pbl_physics .eq. 0) THEN
 
@@ -1139,6 +1291,19 @@ BENCH_END(vert_diff_tim)
          ENDIF
         ENDIF
 !
+         IF ( esm_tk ) THEN
+         CALL esm_dump_var('v_ru', ru_tendf(ids:ide,kds:kde-1,jds:jde-1) - esm_ru)
+         CALL esm_dump_var('v_rv', rv_tendf(ids:ide-1,kds:kde-1,jds:jde) - esm_rv)
+         CALL esm_dump_var('v_rw', rw_tendf(ids:ide-1,kds:kde,jds:jde-1) - esm_rw)
+         CALL esm_dump_var('v_t', t_tendf(ids:ide-1,kds:kde-1,jds:jde-1) - esm_rt)
+         CALL esm_dump_var('v_tke', tke_tend(ids:ide-1,kds:kde-1,jds:jde-1) - esm_rk)
+         DO esm_im = 1, num_moist
+           WRITE(esm_nm,'(A,I0)') 'v_moist_', esm_im
+           CALL esm_dump_var(TRIM(esm_nm), moist_tend(ids:ide-1,kds:kde-1,jds:jde-1,esm_im) - esm_rq(:,:,:,esm_im))
+         END DO
+           esm_ru = ru_tendf(ids:ide,kds:kde-1,jds:jde-1); esm_rv = rv_tendf(ids:ide-1,kds:kde-1,jds:jde); esm_rw = rw_tendf(ids:ide-1,kds:kde,jds:jde-1)
+           esm_rt = t_tendf(ids:ide-1,kds:kde-1,jds:jde-1); esm_rk = tke_tend(ids:ide-1,kds:kde-1,jds:jde-1); esm_rq = moist_tend(ids:ide-1,kds:kde-1,jds:jde-1,:)
+         END IF
 BENCH_START(hor_diff_tim)
          !$OMP PARALLEL DO   &
          !$OMP PRIVATE ( ij )
@@ -1171,6 +1336,19 @@ BENCH_START(hor_diff_tim)
          ENDDO
          !$OMP END PARALLEL DO
 BENCH_END(hor_diff_tim)
+         IF ( esm_tk ) THEN
+         CALL esm_dump_var('h_ru', ru_tendf(ids:ide,kds:kde-1,jds:jde-1) - esm_ru)
+         CALL esm_dump_var('h_rv', rv_tendf(ids:ide-1,kds:kde-1,jds:jde) - esm_rv)
+         CALL esm_dump_var('h_rw', rw_tendf(ids:ide-1,kds:kde,jds:jde-1) - esm_rw)
+         CALL esm_dump_var('h_t', t_tendf(ids:ide-1,kds:kde-1,jds:jde-1) - esm_rt)
+         CALL esm_dump_var('h_tke', tke_tend(ids:ide-1,kds:kde-1,jds:jde-1) - esm_rk)
+         DO esm_im = 1, num_moist
+           WRITE(esm_nm,'(A,I0)') 'h_moist_', esm_im
+           CALL esm_dump_var(TRIM(esm_nm), moist_tend(ids:ide-1,kds:kde-1,jds:jde-1,esm_im) - esm_rq(:,:,:,esm_im))
+         END DO
+           CALL esm_dump_close()
+           DEALLOCATE( esm_ru, esm_rv, esm_rw, esm_rt, esm_rk, esm_rq )
+         END IF
        ENDIF
 
 ! 

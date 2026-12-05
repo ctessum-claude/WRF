@@ -8,6 +8,10 @@
                                         P_QNS, P_QNR, P_QNG, P_QT, P_QNH, P_QVOLG ! XZ
     USE module_big_step_utilities_em, only: grid_config_rec_type, param_first_scalar, p_qv, p_qi, p_qc
     USE module_model_constants
+    USE module_esm_dump, ONLY : esm_dump_var
+
+    ! EarthSciML instrumentation: set by first_rk_step_part2 while the tke3d_rhs dump is open
+    LOGICAL :: esm_tke_terms = .false.
 
     CONTAINS
 
@@ -6166,8 +6170,14 @@ END SUBROUTINE phy_bc
     INTEGER  &
     :: i, j, k, ktf, i_start, i_end, j_start, j_end
 
+    REAL, ALLOCATABLE :: esm_t0(:,:,:)
 ! End declarations.
 !-----------------------------------------------------------------------
+
+    IF ( esm_tke_terms ) THEN
+      ALLOCATE( esm_t0(ids:ide-1,kds:kde-1,jds:jde-1) )
+      esm_t0 = tendency(ids:ide-1,kds:kde-1,jds:jde-1)
+    END IF
 
     CALL tke_shear(    tendency, config_flags,                &
                        defor11, defor22, defor33,             &
@@ -6180,6 +6190,10 @@ END SUBROUTINE phy_bc
                        ids, ide, jds, jde, kds, kde,          &
                        ims, ime, jms, jme, kms, kme,          &
                        its, ite, jts, jte, kts, kte           )
+    IF ( esm_tke_terms ) THEN
+      CALL esm_dump_var('shear', tendency(ids:ide-1,kds:kde-1,jds:jde-1) - esm_t0)
+      esm_t0 = tendency(ids:ide-1,kds:kde-1,jds:jde-1)
+    END IF
 
     CALL tke_buoyancy( tendency, config_flags, mu,            &
                        c1, c2,                                &
@@ -6189,6 +6203,10 @@ END SUBROUTINE phy_bc
                        ids, ide, jds, jde, kds, kde,          &
                        ims, ime, jms, jme, kms, kme,          &
                        its, ite, jts, jte, kts, kte           )
+    IF ( esm_tke_terms ) THEN
+      CALL esm_dump_var('buoyancy', tendency(ids:ide-1,kds:kde-1,jds:jde-1) - esm_t0)
+      esm_t0 = tendency(ids:ide-1,kds:kde-1,jds:jde-1)
+    END IF
 
     CALL tke_dissip(   tendency, config_flags, mu, c1, c2,    &
                        tke, bn2, theta, p8w, t8w, z,          &
@@ -6198,6 +6216,10 @@ END SUBROUTINE phy_bc
                        ids, ide, jds, jde, kds, kde,          &
                        ims, ime, jms, jme, kms, kme,          &
                        its, ite, jts, jte, kts, kte           )
+    IF ( esm_tke_terms ) THEN
+      CALL esm_dump_var('dissip', tendency(ids:ide-1,kds:kde-1,jds:jde-1) - esm_t0)
+      esm_t0 = tendency(ids:ide-1,kds:kde-1,jds:jde-1)
+    END IF
 
 ! Set a lower limit on TKE.
 
@@ -6225,6 +6247,11 @@ END SUBROUTINE phy_bc
     END DO
     END DO
     END DO
+
+    IF ( esm_tke_terms ) THEN
+      CALL esm_dump_var('limiter', tendency(ids:ide-1,kds:kde-1,jds:jde-1) - esm_t0)
+      DEALLOCATE( esm_t0 )
+    END IF
 
     END SUBROUTINE tke_rhs
 
