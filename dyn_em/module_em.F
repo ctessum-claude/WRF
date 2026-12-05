@@ -380,6 +380,7 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
    REAL, ALLOCATABLE :: esm_tfu(:,:,:), esm_tfv(:,:,:), esm_tfw(:,:,:), esm_tft(:,:,:)
    REAL, ALLOCATABLE :: esm_d3u(:,:,:), esm_d3v(:,:,:), esm_d3w(:,:,:), esm_d3t(:,:,:)
    INTEGER :: esm_i, esm_j, esm_kc, esm_kn
+   LOGICAL :: esm_d1
    REAL, DIMENSION( kms:kme ) :: esm_ru0, esm_rv0, esm_rw0, esm_t0
    
 !<DESCRIPTION>
@@ -1091,6 +1092,36 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
      esm_tfw = rw_tendf(ids:ide-1, kds:kde, jds:jde-1); esm_tft = t_tendf(ids:ide-1, kds:kde-1, jds:jde-1)
    END IF
 
+       esm_d1 = rk_step == 1 .AND. esm_dump_want('diff1') .AND. its == ids .AND. jts == jds .AND. ite >= ide-1 .AND. jte >= jde-1
+       IF ( esm_d1 ) THEN
+       CALL esm_dump_open('diff1')
+       CALL esm_dump_var('rdx', rdx)
+       CALL esm_dump_var('rdy', rdy)
+       CALL esm_dump_var('kvdif', kvdif)
+       CALL esm_dump_var('u', u(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('v', v(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('w', w(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('t', t(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('t_init', t_init(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('mut', mut(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('xkmhd', xkmhd(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('xkhh', xkhh(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('msftx', msftx(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('msfty', msfty(ids:ide-1, jds:jde-1))
+       CALL esm_dump_var('msfux', msfux(ids:ide, jds:jde-1))
+       CALL esm_dump_var('msfuy', msfuy(ids:ide, jds:jde-1))
+       CALL esm_dump_var('msfvx', msfvx(ids:ide-1, jds:jde))
+       CALL esm_dump_var('msfvy', msfvy(ids:ide-1, jds:jde))
+       CALL esm_dump_var('msfvx_inv', msfvx_inv(ids:ide-1, jds:jde))
+       CALL esm_dump_var('c1h', c1h(kds:kde-1))
+       CALL esm_dump_var('c2h', c2h(kds:kde-1))
+       CALL esm_dump_var('c1f', c1f(kds:kde))
+       CALL esm_dump_var('c2f', c2f(kds:kde))
+       CALL esm_dump_var('ru_tendf_pre', ru_tendf(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('rv_tendf_pre', rv_tendf(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('rw_tendf_pre', rw_tendf(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('t_tendf_pre', t_tendf(ids:ide-1, kds:kde-1, jds:jde-1))
+       ENDIF
     diff_opt1 : IF (config_flags%diff_opt .eq. 1) THEN
    
         CALL horizontal_diffusion ('u', u, ru_tendf, mut,               &
@@ -1184,6 +1215,13 @@ SUBROUTINE rk_tendency ( config_flags, rk_step,                           &
      esm_tfw = rw_tendf(ids:ide-1, kds:kde, jds:jde-1); esm_tft = t_tendf(ids:ide-1, kds:kde-1, jds:jde-1)
         END IF
     END IF diff_opt1
+       IF ( esm_d1 ) THEN
+       CALL esm_dump_var('ru_tendf_post', ru_tendf(ids:ide, kds:kde-1, jds:jde-1))
+       CALL esm_dump_var('rv_tendf_post', rv_tendf(ids:ide-1, kds:kde-1, jds:jde))
+       CALL esm_dump_var('rw_tendf_post', rw_tendf(ids:ide-1, kds:kde, jds:jde-1))
+       CALL esm_dump_var('t_tendf_post', t_tendf(ids:ide-1, kds:kde-1, jds:jde-1))
+       CALL esm_dump_close()
+       ENDIF
 
     IF ( diff_6th_opt .NE. 0 ) THEN
 
@@ -1531,6 +1569,7 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
    REAL, DIMENSION( ims:ime, kms:kme, jms:jme ) :: wwE, wwI  
    REAL, DIMENSION( ims:ime, jms:jme )          :: mut_old  
    LOGICAL                                      :: ieva
+   LOGICAL :: esm_d1q
 
 !<DESCRIPTION>
 !
@@ -1709,6 +1748,14 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
 
      rk_step_1: IF( rk_step == 1 ) THEN
 
+         esm_d1q = moist_step .AND. esm_dump_want('diff1q') .AND. im == P_QV .AND. its == ids .AND. jts == jds .AND. ite >= ide-1 .AND. jte >= jde-1
+         IF ( esm_d1q ) THEN
+         CALL esm_dump_open('diff1q')
+         CALL esm_dump_var('qv', scalar(ids:ide-1, kds:kde-1, jds:jde-1, im))
+         CALL esm_dump_var('xkmhd', xkmhd(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('mut', mut(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('qv_tend_pre', scalar_tends(ids:ide-1, kds:kde-1, jds:jde-1, im))
+         ENDIF
        diff_opt1 : IF (config_flags%diff_opt .eq. 1) THEN
 
          IF (.not. mix2_off)                                                   &
@@ -1721,6 +1768,10 @@ SUBROUTINE rk_scalar_tend ( scs, sce, config_flags,          &
                                             ids, ide, jds, jde, kds, kde,      &
                                             ims, ime, jms, jme, kms, kme,      &
                                             its, ite, jts, jte, kts, kte      )
+         IF ( esm_d1q ) THEN
+         CALL esm_dump_var('qv_tend_post', scalar_tends(ids:ide-1, kds:kde-1, jds:jde-1, im))
+         CALL esm_dump_close()
+         ENDIF
 
          pbl_test : IF (config_flags%bl_pbl_physics .eq. 0) THEN
 

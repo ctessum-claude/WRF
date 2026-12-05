@@ -752,6 +752,44 @@ BENCH_START(calc_tke_tim)
        !$OMP END PARALLEL DO
 BENCH_END(calc_tke_tim)
 
+       ! EarthSciML: km_opt 4 (smag2d_km) K and its deformation inputs, before phy_bc
+       IF ( esm_dump_want('smag_km') .AND. grid%num_tiles == 1 ) THEN
+         CALL esm_dump_open('smag_km')
+         CALL esm_dump_var('dx', grid%dx)
+         CALL esm_dump_var('dy', grid%dy)
+         CALL esm_dump_var('c_s', config_flags%c_s)
+         CALL esm_dump_var('rdx', grid%rdx)
+         CALL esm_dump_var('rdy', grid%rdy)
+         CALL esm_dump_var('u_2', grid%u_2(ids:ide, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('v_2', grid%v_2(ids:ide-1, kds:kde-1, jds:jde))
+         CALL esm_dump_var('w_2', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('ph_2', grid%ph_2(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('phb', grid%phb(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('msftx', grid%msftx(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('msfty', grid%msfty(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('msfux', grid%msfux(ids:ide, jds:jde-1))
+         CALL esm_dump_var('msfuy', grid%msfuy(ids:ide, jds:jde-1))
+         CALL esm_dump_var('msfvx', grid%msfvx(ids:ide-1, jds:jde))
+         CALL esm_dump_var('msfvy', grid%msfvy(ids:ide-1, jds:jde))
+         CALL esm_dump_var('rdnw', grid%rdnw(kds:kde-1))
+         CALL esm_dump_var('rdn', grid%rdn(kds:kde))
+         CALL esm_dump_var('fnm', grid%fnm(kds:kde))
+         CALL esm_dump_var('fnp', grid%fnp(kds:kde))
+         CALL esm_dump_var('cf1', grid%cf1)
+         CALL esm_dump_var('cf2', grid%cf2)
+         CALL esm_dump_var('cf3', grid%cf3)
+         CALL esm_dump_var('cfn', grid%cfn)
+         CALL esm_dump_var('cfn1', grid%cfn1)
+         CALL esm_dump_var('xkmh', grid%xkmh(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('xkmv', grid%xkmv(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('xkhh', grid%xkhh(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('defor11', grid%defor11(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('defor22', grid%defor22(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('defor12', grid%defor12(ids:ide, kds:kde-1, jds:jde))
+         CALL esm_dump_close()
+       ENDIF
+
+
 #ifdef DM_PARALLEL
 #     include "HALO_EM_TKE_E.inc"
 #endif
@@ -790,6 +828,19 @@ BENCH_START(phy_bc_tim)
        ENDDO
        !$OMP END PARALLEL DO
 BENCH_END(phy_bc_tim)
+
+       ! EarthSciML: the same K and deformation after phy_bc (what the diffusion reads)
+       IF ( esm_dump_want('smag_bc') .AND. grid%num_tiles == 1 ) THEN
+         CALL esm_dump_open('smag_bc')
+         CALL esm_dump_var('xkmh', grid%xkmh(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('xkmv', grid%xkmv(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('xkhh', grid%xkhh(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('defor11', grid%defor11(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('defor22', grid%defor22(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('defor12', grid%defor12(ids:ide, kds:kde-1, jds:jde))
+         CALL esm_dump_close()
+       ENDIF
+
        IF ( esm_tk .AND. esm_dump_want('tke3d_km') ) THEN
          CALL esm_dump_open('tke3d_km')
          CALL esm_dump_var('itimestep', grid%itimestep)
