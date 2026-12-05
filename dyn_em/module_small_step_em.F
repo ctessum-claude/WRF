@@ -10,9 +10,24 @@ MODULE module_small_step_em
 
    USE module_configure
    USE module_model_constants
+
+   ! EarthSciML: acoustic-boundary experiment switches (bit mask, environment variable ESM_AC_EXPT; 0 = stock).
+   INTEGER, SAVE :: esm_ac_expt_v = -1
    USE module_esm_dump, only: esm_dump_want, esm_dump_open, esm_dump_close, esm_dump_var
 
 CONTAINS
+
+INTEGER FUNCTION esm_ac_expt()
+  CHARACTER(len=32) :: buf
+  INTEGER :: n, st
+  IF ( esm_ac_expt_v < 0 ) THEN
+    esm_ac_expt_v = 0
+    CALL GET_ENVIRONMENT_VARIABLE('ESM_AC_EXPT', buf, n, st)
+    IF ( st == 0 .AND. n > 0 ) READ(buf(1:n), *) esm_ac_expt_v
+    WRITE(0,*) 'EarthSciML ESM_AC_EXPT = ', esm_ac_expt_v
+  ENDIF
+  esm_ac_expt = esm_ac_expt_v
+END FUNCTION esm_ac_expt
 
 SUBROUTINE small_step_prep( u_1, u_2, v_1, v_2, w_1, w_2, &
                             t_1, t_2, ph_1, ph_2,         &
@@ -1102,15 +1117,27 @@ SUBROUTINE advance_mu_t( ww, ww_1, u, u_1, v, v_1,            &
      ENDDO
      DO i=i_start, i_end
        MUAVE(i,j) = MU(i,j)
+       IF ( IAND(esm_ac_expt(), 8) /= 0 ) THEN
+       MU(i,j) = MU(i,j)+dts*(DMDT(i))
+       ELSE
        MU(i,j) = MU(i,j)+dts*(DMDT(i)+MU_TEND(i,j))
+       ENDIF
+       IF ( IAND(esm_ac_expt(), 2) /= 0 ) THEN
+       MUDF(i,j) = DMDT(i)
+       ELSE
        MUDF(i,j) = (DMDT(i)+MU_TEND(i,j)) ! save tendency for div damp filter
+       ENDIF
        MUTS(i,j) = MUT(i,j)+MU(i,j)
        MUAVE(i,j) =.5*((1.+epssm)*MU(i,j)+(1.-epssm)*MUAVE(i,j))
      ENDDO
      DO kk=2,k_end
      k=kk-1
      DO i=i_start, i_end
+       IF ( IAND(esm_ac_expt(), 1) /= 0 ) THEN
+       ww(i,kk,j)=ww(i,kk-1,j)-dnw(kk-1)*((c1h(k)*dmdt(i))+dvdxi(i,kk-1))/msfty(i,j)
+       ELSE
        ww(i,kk,j)=ww(i,kk-1,j)-dnw(kk-1)*((c1h(k)*dmdt(i))+dvdxi(i,kk-1)+(c1h(k)*mu_tend(i,j)))/msfty(i,j)
+       ENDIF
      ENDDO
      END DO
 !  NOTE:  ww_1 (large timestep ww) is already coupled with the

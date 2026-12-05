@@ -1419,6 +1419,9 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
    INTEGER :: advective_order
 
    LOGICAL :: specified
+   LOGICAL :: esm_phx3   ! EarthSciML ESM_AC_EXPT bit 32: x 4th-order ph row at ids+2 / ide-3 also on a specified boundary
+   CHARACTER(len=32) :: esm_ev
+   INTEGER :: esm_es, esm_iv
 
 !<DESCRIPTION>
 !
@@ -1430,6 +1433,9 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
 !</DESCRIPTION>
 
    specified = .false.
+   esm_iv = 0; CALL get_environment_variable('ESM_AC_EXPT', esm_ev, status=esm_es)
+   IF (esm_es == 0) READ(esm_ev, *, iostat=esm_es) esm_iv
+   esm_phx3 = IAND(esm_iv, 32) /= 0
    if(config_flags%specified .or. config_flags%nested) specified = .true.
 
    advective_order = config_flags%h_sca_adv_order
@@ -1970,7 +1976,7 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
 
 !  4th order stencil two in from the boundary for open and specified conditions
 
-   IF ( (config_flags%open_xs) .and. its <= ids+2 .and. ids+2 <= ite ) THEN
+   IF ( (config_flags%open_xs .or. (specified .and. esm_phx3)) .and. its <= ids+2 .and. ids+2 <= ite ) THEN
      i = ids + 2
      DO j = j_start, jtf
        DO k = 2, kte-1
@@ -1994,7 +2000,7 @@ SUBROUTINE rhs_ph( ph_tend, u, v, ww,               &
      ENDDO
    END IF
 
-   IF ( (config_flags%open_xe) .and. its <= ide-3 .and. ide-3 <= ite ) THEN
+   IF ( (config_flags%open_xe .or. (specified .and. esm_phx3)) .and. its <= ide-3 .and. ide-3 <= ite ) THEN
      i = ide-3
      DO j = j_start, jtf
        DO k = 2, kte-1

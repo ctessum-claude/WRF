@@ -948,7 +948,8 @@ BENCH_END(rk_tend_tim)
 
        ! EarthSciML: the large-step dynamics tendencies of rk_tendency at RK stage 1 ('rkt').
        esm_rkt = .FALSE.
-       IF ( rk_step == 1 ) esm_rkt = esm_dump_want('rkt') .AND. grid%num_tiles == 1
+       ! EarthSciML: ESM_AC_EXPT bit 64 dumps 'rkt' at every RK stage (call n = stage n of the run) instead of stage 1 only.
+       IF ( rk_step == 1 .OR. IAND(esm_ac_expt(), 64) /= 0 ) esm_rkt = esm_dump_want('rkt') .AND. grid%num_tiles == 1
        IF ( esm_rkt ) THEN
          CALL esm_dump_open('rkt')
          CALL esm_dump_var('ru_tend', grid%ru_tend(ids:ide, kds:kde-1, jds:jde-1))
@@ -961,9 +962,20 @@ BENCH_END(rk_tend_tim)
          CALL esm_dump_var('rv', grid%rv(ids:ide-1, kds:kde-1, jds:jde))
          CALL esm_dump_var('ww', grid%ww(ids:ide-1, kds:kde, jds:jde-1))
          CALL esm_dump_var('w_2', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('rkt_stage', rk_step)
+         CALL esm_dump_var('u_2', grid%u_2(ids:ide, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('v_2', grid%v_2(ids:ide-1, kds:kde-1, jds:jde))
+         CALL esm_dump_var('t_2', grid%t_2(ids:ide-1, kds:kde-1, jds:jde-1))
+         CALL esm_dump_var('ph_2', grid%ph_2(ids:ide-1, kds:kde, jds:jde-1))
+         CALL esm_dump_var('mu_2', grid%mu_2(ids:ide-1, jds:jde-1))
+         CALL esm_dump_var('qv', moist(ids:ide-1, kds:kde-1, jds:jde-1, P_QV))
          CALL esm_dump_close()
        ENDIF
 
+       IF ( IAND(esm_ac_expt(), 16) /= 0 ) THEN   ! EarthSciML experiment: no lateral relaxation
+         grid%fcx = 0.
+         grid%gcx = 0.
+       ENDIF
        ! EarthSciML: specified lateral boundaries, the relaxation (relax_bdy_dry, RK stage 1 only) and the
        ! specified-zone tendencies (spec_bdy_dry): inputs, the boundary arrays, and the tendencies before/after.
        esm_lbc = .FALSE.
@@ -1890,6 +1902,7 @@ BENCH_START(spec_bdynhyd_tim)
                CALL esm_dump_var('w_2_pre', grid%w_2(ids:ide-1, kds:kde, jds:jde-1))
              ENDIF
              IF( config_flags%specified ) THEN
+               IF ( IAND(esm_ac_expt(), 4) == 0 ) &
                CALL zero_grad_bdy ( grid%w_2,                         &
                                     'w'         , config_flags,       &
                                     grid%spec_zone,                   &
