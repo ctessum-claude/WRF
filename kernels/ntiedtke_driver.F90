@@ -60,6 +60,15 @@ program ntiedtke_driver
   call esm_dump_open_file('ntiedtke', trim(outpath))
   call esm_dump_var('its', its); call esm_dump_var('ite', ite); call esm_dump_var('kts', kts); call esm_dump_var('kte', kte)
   call esm_dump_var('delt', delt); call esm_dump_var('kind_phys_bytes', storage_size(delt)/8)
+  ! cu_ntiedtke_run's own inputs, as the scheme receives them (prefix in_; added 2026-12-13 for the
+  ! full-scheme .esm tests -- the stage tapes start inside cumastrn, after the run routine's conversions)
+  call esm_dump_var('in_slimsk', slimsk); call esm_dump_var('in_dx', dx)
+  call esm_dump_var('in_hfx', hfx); call esm_dump_var('in_qfx', qfx)
+  call esm_dump_var('in_pu', pu); call esm_dump_var('in_pv', pv); call esm_dump_var('in_pt', pt)
+  call esm_dump_var('in_pqv', pqv); call esm_dump_var('in_pqc', pqc); call esm_dump_var('in_pqi', pqi)
+  call esm_dump_var('in_pqvf', pqvf); call esm_dump_var('in_ptf', ptf)
+  call esm_dump_var('in_poz', poz); call esm_dump_var('in_pzz', pzz); call esm_dump_var('in_pomg', pomg)
+  call esm_dump_var('in_pap', pap); call esm_dump_var('in_paph', paph); call esm_dump_var('in_pi3d', pi3d)
   esm_dump_inner = .true.
   call cu_ntiedtke_run(pu=pu, pv=pv, pt=pt, pqv=pqv, pqc=pqc, pqi=pqi, pqvf=pqvf, ptf=ptf, &
        poz=poz, pzz=pzz, pomg=pomg, pap=pap, paph=paph, evap=qfx, hfx=hfx, zprecc=zprecc, &
