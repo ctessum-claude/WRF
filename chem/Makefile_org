@@ -105,6 +105,7 @@ MODULES =                                 \
         module_mosaic_aerdynam_intr.o     \
         module_mosaic_movesect.o          \
         module_esm_mosaic_rates.o          \
+        module_esm_mesa_tape.o             \
         module_mosaic_newnuc.o            \
         module_mosaic_soa_vbs.o           \
         module_cbmz_lsodes_solver.o       \
